@@ -224,11 +224,13 @@ final class SpaceController: ObservableObject {
         changed()
     }
 
-    /// A one-finger press starts: on a window's bar it picks the window up to drag (unless locked).
-    func pressBegan() {
-        guard mode == .none, !space.locked, let (host, p) = contentPoint(), host.onBar(p) else { return }
+    /// A one-finger press starts: on a window's bar it picks the window up to drag (unless locked). True when it did.
+    @discardableResult
+    func pressBegan() -> Bool {
+        guard mode == .none, !space.locked, let (host, p) = contentPoint(), host.onBar(p) else { return false }
         dragging = host.id
         space.focus(host.id)
+        return true
     }
 
     func pressEnded() {
