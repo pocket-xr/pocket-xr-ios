@@ -58,6 +58,7 @@ struct SettingsView: View {
             }
             .themedPage()
             .navigationTitle("Settings")
+            .navigationBarTitleDisplayMode(.inline)
             .themedNavigationBar()
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
         }

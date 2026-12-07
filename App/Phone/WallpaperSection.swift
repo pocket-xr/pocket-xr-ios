@@ -11,12 +11,14 @@ struct WallpaperSection: View {
     @State private var photo: PhotosPickerItem?
     @State private var saved: String?
     @State private var havePicture = FileManager.default.fileExists(atPath: WallpaperStore.pictureURL.path)
+    /// Off in the Wallpaper sheet, whose title already says it.
+    var showsHeader = true
 
     private var w: Wallpaper.Settings { space.tracking.wallpaper }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            SectionHeader(title: L("Wallpaper"))
+            if showsHeader { SectionHeader(title: L("Wallpaper")) }
             VStack(alignment: .leading, spacing: 12) {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 130, maximum: 260), spacing: 12)], spacing: 12) {
                     ForEach(Wallpaper.Scene.shown, id: \.self) { scene in
@@ -135,7 +137,8 @@ struct WallpaperSheet: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                WallpaperSection().padding(.horizontal, 16).padding(.bottom, 24)
+                WallpaperSection(showsHeader: false).padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 24)
+                    .frame(maxWidth: 720).frame(maxWidth: .infinity)
             }
             .themedPage()
             .navigationTitle(L("Wallpaper"))

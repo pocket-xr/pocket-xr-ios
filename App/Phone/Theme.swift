@@ -142,10 +142,14 @@ struct QuickTile: View {
 /// A grid of tiles, four across where there is room (as on Android), fewer on a narrow screen.
 struct TileGrid<Content: View>: View {
     var minWidth: CGFloat = 76
+    /// A set number of even columns (a wide pane, so a row of tiles fills it); nil fits as many as there is room for.
+    var columns: Int?
     @ViewBuilder let content: () -> Content
 
     var body: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: minWidth, maximum: 200), spacing: 10)], spacing: 10, content: content)
+        let items = columns.map { Array(repeating: GridItem(.flexible(), spacing: 10), count: $0) }
+            ?? [GridItem(.adaptive(minimum: minWidth, maximum: 200), spacing: 10)]
+        LazyVGrid(columns: items, spacing: 10, content: content)
     }
 }
 
@@ -159,7 +163,8 @@ struct KeyButton: View {
     var body: some View {
         Button(action: action) {
             VStack(spacing: 4) {
-                Image(systemName: symbol).font(.system(size: 18, weight: .semibold))
+                // One height for every icon, so the labels line up (scope is taller than the others).
+                Image(systemName: symbol).font(.system(size: 18, weight: .semibold)).frame(height: 22)
                 Text(title).font(.caption2).lineLimit(1).minimumScaleFactor(0.75)
             }
             .foregroundStyle(on ? Theme.chosenInk : Theme.ink)

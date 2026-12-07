@@ -31,10 +31,12 @@ struct QuickActions: View {
     @ObservedObject var space = SpaceController.shared
     let openSheet: (PhoneSheet) -> Void
     let close: () -> Void
+    /// Even columns on a wide pane; nil in the sheet.
+    var columns: Int? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            TileGrid {
+            TileGrid(columns: columns) {
                 QuickTile(symbol: "rectangle.split.3x1", title: L("Steady mode"), on: space.steady) { space.setSteady(!space.steady) }
                 // Pocket mode blacks the phone while the glasses keep running, so only with the Space on the glasses.
                 QuickTile(symbol: "iphone.slash", title: L("Pocket mode"), enabled: space.onGlasses) { openSheet(.pocket) }
@@ -51,7 +53,7 @@ struct QuickActions: View {
             }
 
             SectionHeader(title: L("This window"))
-            TileGrid {
+            TileGrid(columns: columns) {
                 QuickTile(symbol: "arrow.up.and.down.and.arrow.left.and.right", title: L("Move"), on: space.mode == .move) { mode(.move) }
                 QuickTile(symbol: "arrow.up.left.and.arrow.down.right", title: L("Resize"), on: space.mode == .resize) { mode(.resize) }
                 QuickTile(symbol: "square.3.layers.3d", title: L("Depth"), on: space.mode == .depth) { mode(.depth) }

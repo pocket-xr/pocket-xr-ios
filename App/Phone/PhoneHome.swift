@@ -35,9 +35,9 @@ struct PhoneHome: View {
             Group {
                 switch layout {
                 case .sideBySide:
-                    FoldSplit(axis: .horizontal, windowSize: windowSize) { controlsPane } second: { trackpadPane }
+                    FoldSplit(axis: .horizontal, windowSize: windowSize) { controlsPane(width: g.size.width / 2) } second: { trackpadPane }
                 case .stacked:
-                    FoldSplit(axis: .vertical, windowSize: windowSize) { controlsPane } second: { trackpadPane }
+                    FoldSplit(axis: .vertical, windowSize: windowSize) { controlsPane(width: g.size.width) } second: { trackpadPane }
                 case .column:
                     column(previewHeight: min(g.size.width * 9 / 16, g.size.height * 0.28))
                 }
@@ -86,7 +86,7 @@ struct PhoneHome: View {
     }
 
     /// The controls' half of a split screen: everything but the trackpad, the quick actions laid out in full.
-    private var controlsPane: some View {
+    private func controlsPane(width: CGFloat) -> some View {
         VStack(spacing: 10) {
             header
             ScrollView {
@@ -94,11 +94,19 @@ struct PhoneHome: View {
                     if model.glassesSetupCard { setupCard }
                     stage(previewHeight: 220)
                     keyBar
-                    QuickActions(openSheet: openSheet, close: {})
+                    // A full row of tiles across a wide pane (an iPad), four across a narrower one (the Duo's half).
+                    QuickActions(openSheet: openSheet, close: {}, columns: width >= 900 ? 8 : 4)
                 }
-                .padding(.bottom, 12)
+                .padding(.bottom, 28)
             }
             .scrollIndicators(.hidden)
+            // Fades out at the pane's edge, so what is below reads as more to scroll to, not cut off.
+            .mask {
+                VStack(spacing: 0) {
+                    Color.black
+                    LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: 28)
+                }
+            }
         }
     }
 
