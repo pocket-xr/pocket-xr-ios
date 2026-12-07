@@ -184,6 +184,27 @@ builds for devices and runs in the Simulator (CI run 47390915675). Uploaded to A
 
 Checked in CI only. Not yet tried on a device.
 
+## This iPhone's screen as a window (6 Dec 2026)
+
+The Control Center's **This iPhone** (or **This iPad**) opens this device's own screen as a window in the Space, what
+"This Mac's screen in the glasses" is on the Mac. The pictures come from iOS's screen recording (ReplayKit's
+`RPScreenRecorder.startCapture`), which iOS asks about first, each time, and go straight into the window's video
+layer: nothing is saved or sent. What the window shows is the phone's screen while Pocket XR is in front, so
+Pocket XR's own phone side (the trackpad, its keys, Settings), never another app.
+
+| Item | State |
+|---|---|
+| The window's shape and size from the screen's, a turned picture, what is kept in files, Arrange | **Passes** the core checks (Checks/OwnScreenChecks.swift) |
+| The Control Center's key opens it, only one opens, it has the screen's shape, it is in no settings file, Close closes it | The Simulator self-test drives this (`phoneScreen...` in space.json), with no recording asked for: iOS's question would wait there for a tap nobody makes |
+| iOS's question, the recording itself, the pictures in the window | **Not run anywhere.** Written from Apple's documentation |
+
+Not known until a device shows it: whether iOS's question appears on the phone while the Space is on the glasses;
+whether the recording holds only the phone's screen and not the glasses' picture too (the window would show itself);
+which way round the pictures arrive on an iPad turned on its side (the window follows the orientation ReplayKit gives
+with each picture); how many pictures a second arrive, and what it costs in heat. The window is not kept between
+runs or in layouts: iOS remembers its answer only for a few minutes, so a window that came back by itself would ask
+at every start.
+
 ## Only a real device can prove
 
 - That a USB-C iPhone or iPad shows Pocket XR's own picture on the glasses (rather than mirroring), at what size

@@ -21,6 +21,9 @@ Everything below is used on the phone only, while you use the feature.
 - **The phone's motion sensor**, for the Spatial Mouse (pointing the phone), only while it is on.
 - **Game controllers, mice and keyboards** you connect, as input.
 - **Photos (add only)**: to save recordings you make with Record. Pocket XR never reads your photo library.
+- **Screen recording**, only for the window that shows this iPhone's or iPad's own screen in your glasses (This iPhone
+  or This iPad, in the Control Center), only while that window is open, and only after iOS has asked you. The pictures
+  are drawn in that window and nowhere else: they are not saved and not sent, and no sound is recorded.
 
 ## What is saved on the phone
 

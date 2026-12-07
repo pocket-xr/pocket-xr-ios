@@ -36,6 +36,7 @@ glasses' USB network works on iOS.
 | Android feature | iOS | How, or the closest match |
 |---|---|---|
 | Any phone app opens as a window | **No** | iOS never lets an app host another app's window. Closest: (1) **web windows**, any website or web app (Gmail, YouTube, Docs, Netflix in the browser) in its own floating window, as many as the phone can run; (2) **PC screens** give real desktop apps; (3) on an iPad with an M chip, Apple's own Stage Manager on the glasses gives real iPad app windows, but flat and without Pocket XR or head tracking. |
+| The phone's own screen as a window (not on Android; "This Mac's screen in the glasses" on the Mac) | **Close** | iOS lets an app record the screen once the user allows it (ReplayKit). The recording is of the phone's screen while Pocket XR is in front, which is Pocket XR's own phone side: the trackpad, its keys, Settings. Never another app (see the row above). Control Center, **This iPhone** or **This iPad**. **Untested** on a device (docs/STATUS.md). |
 | Move, resize, snap, curve, push and pull windows | **Same** | For Pocket XR's own windows (web, PC screens). |
 | Adjust all, Arrange layouts, window presets, Share and Import layouts | **Same** | Layouts share through the iOS share sheet and Files. Presets reopen web pages and PC screens, not phone apps. |
 | Lock screens | **Same** | |

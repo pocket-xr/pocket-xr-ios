@@ -212,9 +212,14 @@ final class ControlCenterPanel: PanelContent {
             pill("Adjust all", symbol: "arrow.up.and.down.and.arrow.left.and.right") { controller.setMode(.moveAll) },
             pill("Close all", symbol: "xmark.circle") { controller.closeAll() },
         ])
+        // This device's own screen as a window (PhoneScreenContent): named for the device, with its picture.
+        let pad = UIDevice.current.userInterfaceIdiom == .pad
+        let phoneScreen = pill(pad ? "This iPad" : "This iPhone", symbol: pad ? "ipad" : "iphone") { _ = controller.openPhoneScreen() }
+        phoneScreenButton = phoneScreen
         let modes = UIStackView(arrangedSubviews: [
             pill("Steady mode", symbol: "rectangle.split.3x1") { controller.setSteady(!controller.steady) },
             pill("Record", symbol: "record.circle") { controller.setRecording(!controller.recording) },
+            phoneScreen,
         ])
         modes.axis = .horizontal
         modes.spacing = 12
@@ -280,6 +285,7 @@ final class ControlCenterPanel: PanelContent {
 
     /// For the self-test.
     var lockSwitchForTest: UISwitch { lockSwitch }
+    private(set) var phoneScreenButton: UIButton?
     var readabilitySwitchForTest: UISwitch { readabilitySwitch }
     func shapeButtonForTest(_ s: WindowShape) -> UIButton? {
         guard let i = WindowShape.allCases.firstIndex(of: s), i < shapeRow.arrangedSubviews.count else { return nil }
@@ -301,12 +307,7 @@ final class ControlCenterPanel: PanelContent {
             shapeTitle.text = L("This window: click a web window first")
             shapeRow.isHidden = true
         }
-        let webCount = c.space.windows.filter { w in
-            switch w.kind {
-            case .web, .pcScreen: return true
-            default: return false
-            }
-        }.count
+        let webCount = c.space.windows.filter { $0.kind.isContent }.count
         let tracking = L(c.tracked ? "Head tracking on"
             : (Probe.shared.snapshot.link == .streaming ? "Head tracking off" : "No head tracking (drag the pointer to the edge to look around)"))
         status.text = String(format: L("Windows: %@"), "\(webCount)") + "   " + tracking

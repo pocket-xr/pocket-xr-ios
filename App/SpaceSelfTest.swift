@@ -21,6 +21,13 @@ enum SpaceSelfTest {
         var shapedToPhone = false
         var controlCenterLocked = false
         var closedByWindowKey = false
+        /// This device's own screen as a window: opened from the Control Center, one at most, the screen's shape, in
+        /// no settings file, closed again. (No recording is asked for in the self-test.)
+        var phoneScreenOpened = false
+        var phoneScreenOnce = false
+        var phoneScreenShape = false
+        var phoneScreenNotKept = false
+        var phoneScreenClosed = false
         var sideBySideOn = false
         /// A PC screen against the stand-in computer CI runs (-PXRPcAddress), when there is one.
         var pc: PcScreenReport?
@@ -208,6 +215,36 @@ enum SpaceSelfTest {
             }
             c.click()
             r.closedByWindowKey = c.space.window(b) == nil
+        }
+
+        // This device's own screen as a window: the Control Center's key opens it, asking again opens no second one,
+        // it has the screen's shape, it is in no settings file, and Close closes it.
+        if let cid = c.space.windows.first(where: { $0.kind == .controlCenter })?.id, let host = c.host(cid),
+           let panel = host.content as? ControlCenterPanel, let key = panel.phoneScreenButton {
+            host.layoutIfNeeded()
+            let mid = key.convert(CGPoint(x: key.bounds.midX, y: key.bounds.midY), to: host)
+            c.aim(at: cid, u: Double(mid.x / host.bounds.width), v: Double(mid.y / host.bounds.height))
+            if c.hover?.id != cid { r.errors.append("pointer not on the Control Center's key for this device's screen") }
+            c.click()
+            await wait(0.4)
+            if let w = c.space.windows.first(where: { $0.kind == .phoneScreen }) {
+                r.phoneScreenOpened = c.host(w.id)?.content is PhoneScreenContent
+                r.phoneScreenOnce = c.openPhoneScreen() == w.id && c.space.windows.filter { $0.kind == .phoneScreen }.count == 1
+                let screen = UIScreen.main.bounds.size
+                let content = w.layoutWidth / max(w.layoutHeight - Double(WindowHost.barHeight), 1)
+                r.phoneScreenShape = abs(content / Double(screen.width / max(screen.height, 1)) - 1) < 0.02
+                if let file = c.settingsFile(), let text = String(data: file, encoding: .utf8) {
+                    r.phoneScreenNotKept = !text.contains("phoneScreen")
+                }
+                AppLog.line(String(format: "demo: this device's screen as a window, %.0fx%.0f points for a %.0fx%.0f screen", w.layoutWidth,
+                                   w.layoutHeight, screen.width, screen.height))
+                c.close(w.id)
+                r.phoneScreenClosed = !c.space.windows.contains { $0.kind == .phoneScreen }
+            } else {
+                r.errors.append("the Control Center's key opened no window for this device's screen")
+            }
+        } else {
+            r.errors.append("no Control Center key for this device's screen")
         }
 
         // PC VR: ALVR's client core starts and stops inside the app (no PC here: SteamVR is not on the runner).

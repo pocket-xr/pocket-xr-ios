@@ -480,7 +480,7 @@ final class SpaceController: ObservableObject {
         if let t = s.tracking { tracking = t }
         applyTracking()
         setReadability(s.readability ?? false)
-        for w in s.space.windows where w.kind != .controlCenter {
+        for w in s.space.windows where w.kind.isKept {
             space.windows.append(w)
             makeHost(w)
         }
@@ -569,6 +569,49 @@ final class SpaceController: ObservableObject {
         return w.id
     }
 
+    /// Opens this iPhone's or iPad's own screen as a window, in front: a copy of it from iOS's screen recording, which
+    /// iOS asks about first (PhoneScreenContent). One at most: asked for again, the open one comes in front.
+    @discardableResult
+    func openPhoneScreen() -> UUID? {
+        if let w = space.windows.first(where: { $0.kind == .phoneScreen }) {
+            space.focus(w.id)
+            bringFocusedIntoView()
+            changed(save: false)
+            return w.id
+        }
+        // The screen's shape now; the first picture corrects it if the recording comes another way round.
+        let screen = UIScreen.main.bounds.size
+        let content = OwnScreenWindow.content(width: Double(screen.width), height: Double(screen.height))
+            ?? (width: OwnScreenWindow.longSide * 9 / 19.5, height: OwnScreenWindow.longSide)
+        let layoutHeight = content.height + Double(WindowHost.barHeight)
+        guard let w = space.open(.phoneScreen, title: PhoneScreenContent.name, layoutWidth: content.width, layoutHeight: layoutHeight,
+                                 widthDeg: newWidthDeg(OwnScreenWindow.widthDeg(aspect: content.width / layoutHeight)),
+                                 distance: tracking.newWindowDistance, at: viewAim) else {
+            notice(String(format: L("The Space holds %d windows. Close one, or allow more in Settings."), SpaceWindows.maxWindows))
+            return nil
+        }
+        AppLog.line(String(format: "space: this device's screen as a window, %.0fx%.0f points, %.1f degrees wide", w.layoutWidth, w.layoutHeight, w.widthDeg))
+        makeHost(w)
+        // 0.1.2: without head tracking the view turns to it (a new window can land beside the others, out of sight).
+        bringFocusedIntoView()
+        changed()
+        return w.id
+    }
+
+    /// The phone's own picture arrived, or the phone was turned: its window takes the picture's shape and keeps about
+    /// the size it had. Not while screens are locked: the picture then sits inside the shape the window has.
+    private func phoneScreenShaped(_ id: UUID, _ picture: CGSize) {
+        guard let w = space.window(id), let c = OwnScreenWindow.content(width: Double(picture.width), height: Double(picture.height)) else { return }
+        let layoutHeight = c.height + Double(WindowHost.barHeight)
+        guard abs(w.layoutWidth - c.width) >= 1 || abs(w.layoutHeight - layoutHeight) >= 1 else { return }
+        space.reshapeKeepingArea(id, layoutWidth: c.width, layoutHeight: layoutHeight)
+        guard let n = space.window(id), let host = hosts[id] else { return }
+        host.bounds = CGRect(x: 0, y: 0, width: n.layoutWidth, height: n.layoutHeight)
+        AppLog.line(String(format: "space: this device's screen is %.0fx%.0f; its window %.0fx%.0f points, %.1f degrees wide%@",
+                           picture.width, picture.height, n.layoutWidth, n.layoutHeight, n.widthDeg, space.locked ? " (screens are locked: shape kept)" : ""))
+        changed(save: false)
+    }
+
     /// A new window's width: the usual one at the New window size setting (Android 1.6.61), kept inside the view.
     private func newWidthDeg(_ usual: Double) -> Double {
         min(max(usual * tracking.newWindowScale / 100, 8), 150)
@@ -654,6 +697,7 @@ final class SpaceController: ObservableObject {
         if immersive.heroId == id { immersive.exit(now: CACurrentMediaTime()) }
         fitBefore[id] = nil
         (hosts[id]?.content as? PcScreenContent)?.close()
+        (hosts[id]?.content as? PhoneScreenContent)?.close()
         space.close(id)
         hosts[id]?.removeFromSuperview()
         hosts[id] = nil
@@ -667,14 +711,10 @@ final class SpaceController: ObservableObject {
     }
 
     func arrange(_ layout: ArrangeLayout) {
-        // Only web windows and PC screens take part; the launcher and Control Center stay where they are.
+        // Only web windows, PC screens and this device's own screen take part; the launcher and Control Center stay
+        // where they are.
         var webOnly = space
-        webOnly.windows = space.windows.filter { w in
-            switch w.kind {
-            case .web, .pcScreen: return true
-            default: return false
-            }
-        }
+        webOnly.windows = space.windows.filter { $0.kind.isContent }
         webOnly.arrange(layout, centreYawDeg: viewAim.yawDeg)
         for w in webOnly.windows {
             if let i = space.index(w.id) { space.windows[i] = w }
@@ -687,7 +727,7 @@ final class SpaceController: ObservableObject {
     func savePreset() {
         var s = space
         // Immersive's windows are saved where they were before it (Android 1.6.63).
-        s.windows = immersive.home(s.windows).filter { $0.kind != .controlCenter }
+        s.windows = immersive.home(s.windows).filter { $0.kind.isKept }
         let name = "Layout \(presets.count + 1)"
         presets.insert(SavedLayout(name: name, space: s), at: 0)
         if presets.count > 6 { presets.removeLast() }
@@ -697,7 +737,9 @@ final class SpaceController: ObservableObject {
     func applyPreset(_ index: Int) {
         guard presets.indices.contains(index) else { return }
         let p = presets[index]
-        for w in space.windows where w.kind != .controlCenter { close(w.id) }
+        // This device's own screen is in no layout and stays open: closing it would end its recording, and iOS asks
+        // before the next one.
+        for w in space.windows where w.kind.isKept { close(w.id) }
         for var w in p.space.windows {
             w.id = UUID()
             space.windows.append(w)
@@ -738,6 +780,10 @@ final class SpaceController: ObservableObject {
             let panel = ControlCenterPanel(controller: self)
             controlPanel = panel
             content = panel
+        case .phoneScreen:
+            let phone = PhoneScreenContent()
+            phone.onShape = { [weak self] picture in self?.phoneScreenShaped(w.id, picture) }
+            content = phone
         }
         let host = WindowHost(id: w.id, size: size, content: content, showsBack: { if case .web = w.kind { return true } else { return false } }())
         host.setTitle(w.title)
@@ -829,7 +875,7 @@ final class SpaceController: ObservableObject {
 
     func saveNow() {
         var s = space
-        s.windows = s.windows.filter { $0.kind != .controlCenter }
+        s.windows = s.windows.filter { $0.kind.isKept }
         if let data = try? JSONEncoder().encode(Saved(space: s, presets: presets, tracking: tracking, readability: readability, steady: steady)) {
             UserDefaults.standard.set(data, forKey: Self.key)
         }

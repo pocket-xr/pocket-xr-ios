@@ -14,6 +14,73 @@ public enum SpaceWindowKind: Codable, Equatable, Sendable {
     case controlCenter
     /// Another computer's screen, streamed (PC screen 1, 2 or 3: slot 0, 1, 2).
     case pcScreen(slot: Int)
+    /// This iPhone's or iPad's own screen as it is now: a copy, from iOS's screen recording (OwnScreenWindow).
+    case phoneScreen
+}
+
+public extension SpaceWindowKind {
+    /// Kept between runs, in the settings file and in saved layouts. Not the Control Center (made new each time), and
+    /// not the phone's own screen: iOS asks before each recording, so that window is opened by hand and never by itself.
+    var isKept: Bool {
+        switch self {
+        case .controlCenter, .phoneScreen: return false
+        default: return true
+        }
+    }
+
+    /// A window of content (a web page, a PC screen, the phone's own screen): it takes part in Arrange and is counted
+    /// among the windows. The launcher and the Control Center are Pocket XR's own panels and are not.
+    var isContent: Bool {
+        switch self {
+        case .web, .pcScreen, .phoneScreen: return true
+        default: return false
+        }
+    }
+}
+
+/// The phone's own screen as a window: what "This Mac's screen in the glasses" is on the Mac and "This PC's screen in
+/// the glasses" on Windows. iOS lets an app record the screen once the user allows it (ReplayKit); the pictures are
+/// drawn in a window like any other. Arithmetic only, so Checks/OwnScreenChecks.swift covers it without a phone.
+public enum OwnScreenWindow {
+    /// The picture's longer side in the window, points.
+    public static let longSide = 900.0
+    /// The longer side of a new window as seen, degrees: an upright phone is about this tall, an iPad on its side
+    /// about this wide.
+    public static let longSideDeg = 30.0
+
+    /// How many quarter turns clockwise a picture needs to stand upright, from the orientation iOS gives with it
+    /// (EXIF's numbers, as CGImagePropertyOrientation: 1 upright, 3 upside down, 6 a quarter turn clockwise needed,
+    /// 8 a quarter turn the other way). Anything else, the mirrored ones too, counts as upright.
+    public static func quarterTurns(orientation: Int) -> Int {
+        switch orientation {
+        case 3: return 2
+        case 6: return 1
+        case 8: return 3
+        default: return 0
+        }
+    }
+
+    /// The picture's size as it stands: a quarter turn swaps the sides.
+    public static func shown(width: Int, height: Int, quarterTurns: Int) -> (width: Int, height: Int) {
+        quarterTurns % 2 == 0 ? (width: width, height: height) : (width: height, height: width)
+    }
+
+    /// The window's content size in points for a picture of [width] by [height] (pixels or points, only the shape
+    /// counts): the longer side [longSide], the shape kept. Nil for a picture of no size.
+    public static func content(width: Double, height: Double) -> (width: Double, height: Double)? {
+        guard width.isFinite, height.isFinite, width > 0, height > 0 else { return nil }
+        return width >= height
+            ? (width: longSide, height: (longSide * height / width).rounded())
+            : (width: (longSide * width / height).rounded(), height: longSide)
+    }
+
+    /// A new window's width as seen, degrees, for a window of [aspect] (width / height, its keys included): the
+    /// longer side [longSideDeg], within the widths a window may have.
+    public static func widthDeg(aspect: Double) -> Double {
+        guard aspect.isFinite, aspect > 0 else { return SpaceLayout.minWidthDeg }
+        let w = aspect >= 1 ? longSideDeg : 2 * atan(tan(longSideDeg * .pi / 360) * aspect) * 180 / .pi
+        return min(max(w, SpaceLayout.minWidthDeg), SpaceLayout.maxWidthDeg)
+    }
 }
 
 /// One window in the Space.
@@ -266,6 +333,18 @@ public struct SpaceWindows: Codable, Equatable, Sendable {
         guard !locked, let i = index(id) else { return }
         windows[i].layoutWidth = max(layoutWidth, 200)
         windows[i].layoutHeight = max(layoutHeight, 200)
+    }
+
+    /// Changes a window's layout size when its picture changes shape by itself (the phone's own screen, turned on its
+    /// side): the window keeps about the area it had as seen, its width scaled by the square root of the aspect's
+    /// change, as [shape] does. Not while locked.
+    public mutating func reshapeKeepingArea(_ id: UUID, layoutWidth: Double, layoutHeight: Double) {
+        guard !locked, let i = index(id) else { return }
+        let oldAspect = windows[i].aspect
+        windows[i].layoutWidth = max(layoutWidth, 200)
+        windows[i].layoutHeight = max(layoutHeight, 200)
+        let k = (windows[i].aspect / max(oldAspect, 1e-9)).squareRoot()
+        windows[i].widthDeg = min(max(windows[i].widthDeg * k, SpaceLayout.minWidthDeg), SpaceLayout.maxWidthDeg)
     }
 
     /// Gives a window's content (its layout size less [barHeight], the window keys under it) [shape]'s proportions,
