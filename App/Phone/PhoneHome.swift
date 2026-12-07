@@ -80,6 +80,10 @@ struct PhoneHome: View {
     private var statusLine: String {
         let p = model.probe
         if p.link == .streaming { return String(format: L("Head tracking %@ Hz"), "\(Int(p.imuRateHz))") }
+        // 0.2.1: say so once the probe has stopped finding a link, rather than looking as if it were still connecting.
+        if model.display.connected && p.noLink {
+            return L("Glasses connected. Head tracking on iPhone and iPad needs XREAL One glasses; the Space stays still.")
+        }
         return L(model.display.connected ? "Glasses connected, no head tracking" : "No glasses")
     }
 

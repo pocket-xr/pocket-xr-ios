@@ -22,6 +22,9 @@ struct ProbeState: Codable, Equatable {
     var biasReady = false
     /// 0.1.1: the sensor axes in use are the One family's.
     var axesOne = false
+    /// 0.2.1: no glasses link after a few tries (LinkSearch): these glasses give no head tracking on iPhone and iPad
+    /// (only the XREAL One family's do), so the Space stays still. The probe keeps trying, slowly.
+    var noLink = false
 }
 
 /// 0.1.1: the glasses kept between launches. "setup.glasses" is the setup check's pick ("aura", "one", "air", ...);
@@ -174,9 +177,17 @@ final class Probe: @unchecked Sendable {
         let overrideHost = UserDefaults.standard.string(forKey: "PXRProbeHost")
         if let h = overrideHost { AppLog.line("probe: using test host \(h) instead of the glasses") }
         var lastLogged = ""
+        var search = LinkSearch()
         while true {
             let interfaces = GlassesNet.describeInterfaces()
             let routes = GlassesNet.routes()
+            let now = ProcessInfo.processInfo.systemUptime
+            // 0.2.1: after a few failed tries, look only every 15 s, or at once when a glasses link comes up.
+            guard overrideHost != nil || search.shouldTry(now: now, haveRoute: !routes.isEmpty) else {
+                Thread.sleep(forTimeInterval: 2)
+                continue
+            }
+            search.tried(now: now)
             update {
                 $0.interfaces = interfaces
                 $0.routes = routes.map { $0.description }
@@ -193,7 +204,8 @@ final class Probe: @unchecked Sendable {
                     (fd, via) = try GlassesNet.open(port: ImuFramer.port) { AppLog.line("probe: \($0)") }
                 }
                 AppLog.line("probe: sensor stream open via \(via)")
-                update { $0.link = .streaming; $0.via = via; $0.lastError = "" }
+                search.connected()
+                update { $0.link = .streaming; $0.via = via; $0.lastError = ""; $0.noLink = false }
                 read(fd, control: overrideHost == nil)
                 close(fd)
                 AppLog.line("probe: sensor stream closed")
@@ -204,7 +216,13 @@ final class Probe: @unchecked Sendable {
                     AppLog.line("probe: \(msg); interfaces: \(interfaces)")
                     lastLogged = msg
                 }
-                update { $0.link = .looking; $0.lastError = msg }
+                let wasNoLink = search.noLink
+                search.failed()
+                let noLink = search.noLink
+                if noLink && !wasNoLink {
+                    AppLog.line("probe: no glasses link after \(LinkSearch.quickTries) tries; head tracking on iPhone and iPad needs XREAL One glasses. Trying every \(Int(LinkSearch.slowGapS)) s")
+                }
+                update { $0.link = .looking; $0.lastError = msg; $0.noLink = noLink }
             }
             Thread.sleep(forTimeInterval: 2)
         }

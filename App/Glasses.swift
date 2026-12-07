@@ -166,7 +166,8 @@ struct GlassesPicture: View {
                 Text("Pocket XR").font(.system(size: size.height * 0.05, weight: .semibold))
                 Text("Glasses test picture\(eye.map { ", \($0) eye" } ?? "")").font(.system(size: size.height * 0.03))
                 Text("\(Int(size.width))x\(Int(size.height)) pt drawn").font(.system(size: size.height * 0.025)).opacity(0.7)
-                Text(probe.link == .streaming ? String(format: "Head tracking: %.0f Hz, yaw %.1f°, pitch %.1f°", probe.imuRateHz, yaw, pitch) : "Head tracking: no sensor stream (\(probe.link.rawValue))")
+                Text(probe.link == .streaming ? String(format: "Head tracking: %.0f Hz, yaw %.1f°, pitch %.1f°", probe.imuRateHz, yaw, pitch)
+                     : probe.noLink ? "Head tracking: none (XREAL One family only)" : "Head tracking: no sensor stream (\(probe.link.rawValue))")
                     .font(.system(size: size.height * 0.025)).opacity(0.7)
             }
             .foregroundStyle(.white)

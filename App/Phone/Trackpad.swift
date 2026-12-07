@@ -11,6 +11,11 @@ final class TrackpadView: UIView, UIGestureRecognizerDelegate {
     private var lastOne = CGPoint.zero
     private var lastTwo = CGPoint.zero
     private var lastScale: CGFloat = 1
+    /// 0.2.1: the press now held past the long-press time (TrackpadPress): when it began, whether the pointer moved,
+    /// whether it picked a window up.
+    private var pressBeganAt = 0.0
+    private var pressMoved = false
+    private var pressPicked = false
     private let hint = UILabel()
 
     override init(frame: CGRect) {
@@ -36,7 +41,7 @@ final class TrackpadView: UIView, UIGestureRecognizerDelegate {
         let pinch = UIPinchGestureRecognizer(target: self, action: #selector(pinch(_:)))
         let tap = UITapGestureRecognizer(target: self, action: #selector(tap(_:)))
         let press = UILongPressGestureRecognizer(target: self, action: #selector(press(_:)))
-        press.minimumPressDuration = 0.25
+        press.minimumPressDuration = TrackpadPress.pickUpS
         press.allowableMovement = 8
         for r in [one, two, pinch, tap, press] as [UIGestureRecognizer] {
             r.delegate = self
@@ -65,6 +70,8 @@ final class TrackpadView: UIView, UIGestureRecognizerDelegate {
         switch g.state {
         case .began:
             lastOne = p
+            // The pan begins only once the finger has moved, so a press that sees this was a drag, not a tap.
+            pressMoved = true
         case .changed:
             SpaceController.shared.pointerMove(dx: Double(p.x - lastOne.x), dy: Double(p.y - lastOne.y), speed: 1.2)
             lastOne = p
@@ -105,9 +112,20 @@ final class TrackpadView: UIView, UIGestureRecognizerDelegate {
     @objc private func press(_ g: UILongPressGestureRecognizer) {
         switch g.state {
         case .began:
-            UIImpactFeedbackGenerator(style: .light).impactOccurred()
-            SpaceController.shared.pressBegan()
-        case .ended, .cancelled:
+            pressBeganAt = CACurrentMediaTime() - g.minimumPressDuration
+            pressMoved = false
+            pressPicked = SpaceController.shared.pressBegan()
+            // 0.2.1: the tick only when a window is picked up, so it no longer suggests a click that never came.
+            if pressPicked { UIImpactFeedbackGenerator(style: .light).impactOccurred() }
+        case .ended:
+            SpaceController.shared.pressEnded()
+            // 0.2.1: a slow tap is the long press's, not the tap recogniser's; click for it (TrackpadPress).
+            let held = CACurrentMediaTime() - pressBeganAt
+            if TrackpadPress.clicks(heldS: held, moved: pressMoved, pickedWindow: pressPicked) {
+                AppLog.line(String(format: "trackpad: a %.2f s press clicked", held))
+                SpaceController.shared.click()
+            }
+        case .cancelled:
             SpaceController.shared.pressEnded()
         default: break
         }

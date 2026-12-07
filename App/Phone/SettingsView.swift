@@ -193,7 +193,9 @@ struct SetupCheckView: View {
         case "beast":
             return ["iOS does not let apps read the Beast's motion sensor. Use the Beast's own 3DoF hold and turn on Steady mode in Pocket XR."]
         default:
-            return ["Pocket XR shows the Space on any glasses that act as a screen. Head tracking depends on the glasses; send a report from Glasses and head tracking details."]
+            // 0.2.1: plainly, for a VITURE Pro on an iPad (7 Dec 2026).
+            return ["Pocket XR shows the Space on any glasses that act as a screen.",
+                    "On iPhone and iPad, head tracking works with the XREAL One family only. iOS does not let apps read other glasses' motion sensor, so the Space stays still; drag the pointer to the edge of the view to look around."]
         }
     }
 }

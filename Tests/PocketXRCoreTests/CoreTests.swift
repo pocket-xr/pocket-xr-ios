@@ -160,3 +160,47 @@ final class SpaceLayoutTests: XCTestCase {
         XCTAssertGreaterThan(c.x / c.w, 0.1)
     }
 }
+
+/// 0.2.1: the probe stops saying "connecting" after a few tries with no glasses link, and backs off.
+final class LinkSearchTests: XCTestCase {
+    func testQuickTriesThenNoLinkAndASlowRetry() {
+        var s = LinkSearch()
+        var t = 0.0
+        for _ in 0..<LinkSearch.quickTries {
+            XCTAssertFalse(s.noLink)
+            XCTAssertTrue(s.shouldTry(now: t, haveRoute: false))
+            s.tried(now: t)
+            s.failed()
+            t += LinkSearch.quickGapS
+        }
+        XCTAssertTrue(s.noLink)
+        XCTAssertFalse(s.shouldTry(now: t, haveRoute: false))
+        XCTAssertTrue(s.shouldTry(now: t - LinkSearch.quickGapS + LinkSearch.slowGapS, haveRoute: false))
+    }
+
+    func testAGlassesLinkShowingUpIsTriedAtOnceAndAStreamResets() {
+        var s = LinkSearch()
+        for i in 0..<LinkSearch.quickTries { s.tried(now: Double(i) * 2); s.failed() }
+        XCTAssertTrue(s.shouldTry(now: 10, haveRoute: true))
+        s.connected()
+        XCTAssertFalse(s.noLink)
+    }
+}
+
+/// 0.2.1: a slow tap on the trackpad (held past the long-press time) still clicks.
+final class TrackpadPressTests: XCTestCase {
+    func testASlowTapClicks() {
+        XCTAssertTrue(TrackpadPress.clicks(heldS: 0.3, moved: false, pickedWindow: false))
+        XCTAssertTrue(TrackpadPress.clicks(heldS: 1.2, moved: false, pickedWindow: false))
+    }
+
+    func testADragNeverClicks() {
+        XCTAssertFalse(TrackpadPress.clicks(heldS: 0.3, moved: true, pickedWindow: false))
+        XCTAssertFalse(TrackpadPress.clicks(heldS: 0.3, moved: true, pickedWindow: true))
+    }
+
+    func testHoldingABarClicksItsKeysOnlyWhenShort() {
+        XCTAssertTrue(TrackpadPress.clicks(heldS: 0.35, moved: false, pickedWindow: true))
+        XCTAssertFalse(TrackpadPress.clicks(heldS: 0.8, moved: false, pickedWindow: true))
+    }
+}
