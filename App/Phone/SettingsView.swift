@@ -36,71 +36,29 @@ struct SettingsView: View {
 
     var body: some View {
         NavigationStack {
-            List {
-                Section("The Space") {
-                    Toggle("Steady mode", isOn: Binding(get: { space.steady }, set: { space.setSteady($0) }))
-                    Toggle("Record the glasses", isOn: Binding(get: { space.recording }, set: { space.setRecording($0) }))
-                    Toggle("Readability: larger text", isOn: Binding(get: { space.readability }, set: { space.setReadability($0) }))
-                    Toggle("Head tracking", isOn: Binding(get: { space.tracking.headTracking }, set: { space.setHeadTracking($0) }))
-                    Stepper(String(format: L("Windows in the Space: %d"), space.tracking.windowLimit),
-                            value: Binding(get: { space.tracking.windowLimit }, set: { space.setWindowLimit($0) }),
-                            in: SpaceWindows.windowLimitRange)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 10) {
+                    // Wallpaper first: it is what people look for most, and was hardest to find at the bottom.
+                    WallpaperSection()
+                    spaceSection
+                    PcScreensSection()
+                    controlsSection
+                    glassesSection
+                    helpSection
+                    Text("Pocket XR \(AppInfo.version) (\(AppInfo.build))")
+                        .font(.footnote).foregroundStyle(Theme.ink3)
+                        .frame(maxWidth: .infinity)
+                        .padding(.top, 12)
                 }
-                Section {
-                    VStack(alignment: .leading) {
-                        Text(String(format: L("New windows size: %d %%"), Int(space.tracking.newWindowScale.rounded())))
-                        Slider(value: Binding(get: { space.tracking.newWindowScale }, set: { space.setNewWindow(scale: $0) }),
-                               in: SpaceSettings.newWindowScaleRange, step: 5)
-                    }
-                    VStack(alignment: .leading) {
-                        Text(String(format: L("New windows distance: %@ m"), String(format: "%.1f", space.tracking.newWindowDistance)))
-                        Slider(value: Binding(get: { space.tracking.newWindowDistance }, set: { space.setNewWindow(distance: $0) }),
-                               in: SpaceSettings.newWindowDistanceRange, step: 0.1)
-                    }
-                    Button("Reset") { space.resetNewWindow() }
-                }
-                WallpaperSection()
-                PcScreensSection()
-                Section {
-                    Toggle("Taps on the glasses", isOn: Binding(get: { space.tracking.glassesTaps }, set: { space.setGlassesTaps($0) }))
-                    if space.tracking.glassesTaps {
-                        VStack(alignment: .leading) {
-                            Text(String(format: L("Tap sensitivity %d %%"), Int(space.tracking.tapSensitivity.rounded())))
-                            Slider(value: Binding(get: { space.tracking.tapSensitivity }, set: { space.setTapSensitivity($0) }),
-                                   in: GlassesTaps.sensitivityRange, step: 5)
-                        }
-                    }
-                } footer: {
-                    Text("Tap the glasses' frame twice to recentre, three times to open or close the launcher. Not yet tried with glasses.")
-                }
-                Section("Glasses") {
-                    Button("Glasses setup check") { showCheck = true }
-                    NavigationLink("Glasses and head tracking details") { ProbeView().environmentObject(model) }
-                }
-                Section("Help and more") {
-                    Button("Tour of Pocket XR") { showTour = true }
-                    Button("What the buttons do") { showGuide = true }
-                    Button("Save settings to a file") { export(space.settingsFile(), name: "Pocket XR settings") }
-                    Button("Restore settings from a file") { importing = .settings }
-                    Button("Share layouts") { export(space.layoutsFile(), name: "Pocket XR layouts") }
-                    Button("Import layouts") { importing = .layouts }
-                    if !message.isEmpty { Text(message).font(.footnote).foregroundStyle(.secondary) }
-                }
-                Section {
-                    Button {
-                        SendLogs.shared.send(display: model.display, probe: model.probe) { logStatus = $0 }
-                    } label: {
-                        Label("Send logs to Mike", systemImage: "paperplane")
-                    }
-                    if !logStatus.isEmpty { Text(logStatus).font(.footnote).foregroundStyle(.secondary) }
-                } footer: {
-                    Text(SendLogs.whatIsSent)
-                }
-                Section {
-                    Text("Pocket XR \(AppInfo.version) (\(AppInfo.build))").font(.footnote).foregroundStyle(.secondary)
-                }
+                .padding(.horizontal, 16)
+                .padding(.bottom, 28)
+                // A readable column on a wide screen (an iPad, the iPhone Duo open), not rows stretched edge to edge.
+                .frame(maxWidth: 720)
+                .frame(maxWidth: .infinity)
             }
+            .themedPage()
             .navigationTitle("Settings")
+            .themedNavigationBar()
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
         }
         .fileExporter(isPresented: $showExport, document: exporting, contentType: .json, defaultFilename: exportName) { result in
@@ -126,6 +84,124 @@ struct SettingsView: View {
         .sheet(isPresented: $showTour) { TourView() }
         .sheet(isPresented: $showGuide) { ButtonsGuideView() }
         .sheet(isPresented: $showCheck) { SetupCheckView().environmentObject(model) }
+    }
+
+    // MARK: Sections, as on Android: the Space, trackpad and controls, windows and glasses, help and more.
+
+    private var spaceSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SectionHeader(title: L("The Space"))
+            VStack(spacing: 0) {
+                ToggleRow(symbol: "rectangle.split.3x1", title: L("Steady mode"),
+                          isOn: Binding(get: { space.steady }, set: { space.setSteady($0) }))
+                CardDivider()
+                ToggleRow(symbol: "record.circle", title: L("Record the glasses"),
+                          isOn: Binding(get: { space.recording }, set: { space.setRecording($0) }))
+                CardDivider()
+                ToggleRow(symbol: "textformat.size", title: L("Readability: larger text"),
+                          isOn: Binding(get: { space.readability }, set: { space.setReadability($0) }))
+                CardDivider()
+                ToggleRow(symbol: "scope", title: L("Head tracking"),
+                          isOn: Binding(get: { space.tracking.headTracking }, set: { space.setHeadTracking($0) }))
+            }
+            .themedCard(padding: 14)
+            VStack(spacing: 6) {
+                Stepper(value: Binding(get: { space.tracking.windowLimit }, set: { space.setWindowLimit($0) }),
+                        in: SpaceWindows.windowLimitRange) {
+                    Text(String(format: L("Windows in the Space: %d"), space.tracking.windowLimit)).foregroundStyle(Theme.ink)
+                }
+                .padding(.vertical, 4)
+                CardDivider()
+                SliderRow(title: String(format: L("New windows size: %d %%"), Int(space.tracking.newWindowScale.rounded())),
+                          value: Binding(get: { space.tracking.newWindowScale }, set: { space.setNewWindow(scale: $0) }),
+                          range: SpaceSettings.newWindowScaleRange, step: 5)
+                SliderRow(title: String(format: L("New windows distance: %@ m"), String(format: "%.1f", space.tracking.newWindowDistance)),
+                          value: Binding(get: { space.tracking.newWindowDistance }, set: { space.setNewWindow(distance: $0) }),
+                          range: SpaceSettings.newWindowDistanceRange, step: 0.1)
+                HStack {
+                    Spacer()
+                    PillButton(symbol: "arrow.counterclockwise", title: L("Reset")) { space.resetNewWindow() }
+                }
+            }
+            .themedCard(padding: 14)
+        }
+    }
+
+    private var controlsSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SectionHeader(title: L("Trackpad and controls"))
+            VStack(spacing: 0) {
+                ToggleRow(symbol: "dot.radiowaves.up.forward", title: L("Pointer"), subtitle: L("Aim the phone to move the dot"),
+                          isOn: Binding(get: { space.spatialMouse }, set: { on in
+                              space.spatialMouse = on
+                              SpatialMouse.shared.set(on)
+                          }))
+                CardDivider()
+                ToggleRow(symbol: "hand.tap", title: L("Taps on the glasses"),
+                          isOn: Binding(get: { space.tracking.glassesTaps }, set: { space.setGlassesTaps($0) }))
+                if space.tracking.glassesTaps {
+                    SliderRow(title: String(format: L("Tap sensitivity %d %%"), Int(space.tracking.tapSensitivity.rounded())),
+                              value: Binding(get: { space.tracking.tapSensitivity }, set: { space.setTapSensitivity($0) }),
+                              range: GlassesTaps.sensitivityRange, step: 5)
+                }
+                CardDivider()
+                RowButton(symbol: "questionmark.circle", title: L("What the buttons do")) { showGuide = true }
+            }
+            .themedCard(padding: 14)
+            CardFootnote(text: L("Tap the glasses' frame twice to recentre, three times to open or close the launcher. Not yet tried with glasses."))
+        }
+    }
+
+    private var glassesSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SectionHeader(title: L("Windows and glasses"))
+            VStack(spacing: 0) {
+                RowButton(symbol: "checklist", title: L("Glasses setup check")) { showCheck = true }
+                CardDivider()
+                NavigationLink {
+                    ProbeView().environmentObject(model)
+                } label: {
+                    RowLabel(symbol: "waveform.path.ecg", title: L("Glasses and head tracking details"))
+                }
+                .buttonStyle(.plain)
+            }
+            .themedCard(padding: 14)
+        }
+    }
+
+    private var helpSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SectionHeader(title: L("Help and more"))
+            VStack(spacing: 0) {
+                RowButton(symbol: "sparkles", title: L("Tour of Pocket XR")) { showTour = true }
+                CardDivider()
+                RowButton(symbol: "square.and.arrow.down", title: L("Save settings to a file")) {
+                    export(space.settingsFile(), name: "Pocket XR settings")
+                }
+                CardDivider()
+                RowButton(symbol: "square.and.arrow.up.on.square", title: L("Restore settings from a file")) { importing = .settings }
+                CardDivider()
+                RowButton(symbol: "square.and.arrow.up", title: L("Share layouts")) {
+                    export(space.layoutsFile(), name: "Pocket XR layouts")
+                }
+                CardDivider()
+                RowButton(symbol: "tray.and.arrow.down", title: L("Import layouts")) { importing = .layouts }
+                if !message.isEmpty {
+                    Text(message).font(.footnote).foregroundStyle(Theme.ink2).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 6)
+                }
+            }
+            .themedCard(padding: 14)
+            VStack(alignment: .leading, spacing: 0) {
+                RowButton(symbol: "paperplane", title: L("Send logs to Mike")) {
+                    SendLogs.shared.send(display: model.display, probe: model.probe) { logStatus = $0 }
+                }
+                if !logStatus.isEmpty {
+                    Text(logStatus).font(.footnote).foregroundStyle(Theme.ink2).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 6)
+                }
+            }
+            .themedCard(padding: 14)
+            CardFootnote(text: SendLogs.whatIsSent)
+        }
     }
 
     private func export(_ data: Data?, name: String) {
@@ -156,18 +232,24 @@ struct SetupCheckView: View {
                         Text("VITURE Beast").tag("beast")
                         Text("Other glasses").tag("other")
                     }
+                    .listRowBackground(Theme.card)
                 }
                 Section("Right now") {
                     Label(model.display.connected ? "Glasses connected as a screen" : "No glasses connected as a screen",
                           systemImage: model.display.connected ? "checkmark.circle.fill" : "xmark.circle")
+                        .listRowBackground(Theme.card)
                     Label(model.probe.link == .streaming ? "Head tracking from the glasses" : "No head tracking from the glasses",
                           systemImage: model.probe.link == .streaming ? "checkmark.circle.fill" : "xmark.circle")
+                        .listRowBackground(Theme.card)
                 }
                 Section("Steps") {
-                    ForEach(steps, id: \.self) { Text(L($0)) }
+                    ForEach(steps, id: \.self) { Text(L($0)).listRowBackground(Theme.card) }
                 }
             }
+            .scrollContentBackground(.hidden)
+            .themedPage()
             .navigationTitle("Glasses setup check")
+            .themedNavigationBar()
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
         }
     }
@@ -223,22 +305,35 @@ struct TourView: View {
                 ForEach(Self.pages.indices, id: \.self) { i in
                     let p = Self.pages[i]
                     VStack(spacing: 18) {
-                        Image(systemName: p.symbol).font(.system(size: 64)).foregroundStyle(Color.accentColor)
-                        Text(L(p.title)).font(.title2.bold())
-                        Text(L(p.text)).font(.body).multilineTextAlignment(.center).foregroundStyle(.secondary).padding(.horizontal, 24)
+                        Image(systemName: p.symbol)
+                            .font(.system(size: 54, weight: .medium))
+                            .foregroundStyle(Theme.chosenInk)
+                            .frame(width: 120, height: 120)
+                            .background(Theme.chosenFill, in: RoundedRectangle(cornerRadius: 32, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: 32, style: .continuous).strokeBorder(Theme.chosenRim.opacity(0.6), lineWidth: 1))
+                            .shadow(color: Theme.accent.opacity(0.35), radius: 30)
+                        Text(L(p.title)).font(.title2.bold()).foregroundStyle(Theme.ink).multilineTextAlignment(.center)
+                        Text(L(p.text)).font(.body).multilineTextAlignment(.center).foregroundStyle(Theme.ink2).padding(.horizontal, 24)
                     }
+                    .frame(maxWidth: 560)
                     .tag(i)
                 }
             }
             .tabViewStyle(.page(indexDisplayMode: .always))
-            Button(L(page == Self.pages.count - 1 ? "Start" : "Next")) {
+            Button {
                 if page == Self.pages.count - 1 { finish() } else { withAnimation { page += 1 } }
+            } label: {
+                Text(L(page == Self.pages.count - 1 ? "Start" : "Next")).font(.headline).frame(maxWidth: 320).padding(.vertical, 4)
             }
             .buttonStyle(.borderedProminent)
-            Button("Skip the tour") { finish() }.font(.footnote)
+            .buttonBorderShape(.capsule)
+            .controlSize(.large)
+            .tint(Theme.accent)
+            .padding(.horizontal, 24)
+            Button("Skip the tour") { finish() }.font(.footnote).foregroundStyle(Theme.ink2)
         }
         .padding(.bottom, 24)
-        .preferredColorScheme(.dark)
+        .themedPage()
     }
 
     private func finish() {

@@ -1,14 +1,15 @@
 name: Screenshots
 
-# App Store screenshots from the Simulator: iPhone 6.9" and iPad 13", each with the Space (two sites and the launcher
-# in the preview), the tour and Settings. Run by hand; the pictures are the run's artifact.
+# App Store screenshots from the Simulator: iPhone 6.9" and iPad 13", and the iPhone Duo when the runner has one, each
+# with the Space (two sites and the launcher in the preview), the tour, Settings, the quick-action menu and the
+# wallpaper picker. Run by hand; the pictures are the run's artifact.
 on:
   workflow_dispatch:
 
 jobs:
   shots:
     runs-on: macos-26
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
 
@@ -34,15 +35,25 @@ jobs:
             DEVELOPMENT_TEAM= build > build.log 2>&1 || { grep -E "error:" build.log | sort -u | head -40; exit 1; }
 
       - name: Take the pictures
-        timeout-minutes: 15
+        timeout-minutes: 30
         run: |
           set -euo pipefail
           APP=build/Build/Products/Release-iphonesimulator/PocketXR.app
           ID=com.hayeco.pocketxr.ios
           mkdir -p shots
-          pick() { xcrun simctl list devices available -j | jq -r --arg re "$1" '[.devices | to_entries[] | select(.key | test("iOS-26")) | .value[] | select(.name | test($re))][0].udid'; }
-          for dev in "iPhone 17 Pro Max|iPhone 16 Pro Max" "iPad Pro 13"; do
-            UDID=$(pick "$dev")
+          # pick NAME-REGEX RUNTIME-REGEX: the first available Simulator matching both, or nothing.
+          pick() { xcrun simctl list devices available -j | jq -r --arg re "$1" --arg rt "$2" '[.devices | to_entries[] | select(.key | test($rt)) | .value[] | select(.name | test($re))][0].udid // empty'; }
+          # The iPhone Duo (Apple's foldable) is shot when this runner's Xcode has it, on whichever iOS it needs; skipped
+          # quietly otherwise, so the run still gives the usual pictures.
+          for dev in "iPhone 17 Pro Max|iPhone 16 Pro Max@iOS-26" "iPad Pro 13@iOS-26" "Duo@iOS"; do
+            UDID=$(pick "${dev%@*}" "${dev#*@}")
+            if [ -z "$UDID" ] && [ "${dev%@*}" = "Duo" ]; then
+              # Xcode may list the Duo as a device type without a Simulator made for it: make one on the newest iOS.
+              DT=$(xcrun simctl list devicetypes -j | jq -r '[.devicetypes[] | select(.name | test("Duo"))][0].identifier // empty')
+              RT=$(xcrun simctl list runtimes available -j | jq -r '[.runtimes[] | select(.identifier | test("iOS"))] | last | .identifier // empty')
+              if [ -n "$DT" ] && [ -n "$RT" ]; then UDID=$(xcrun simctl create "iPhone Duo (shots)" "$DT" "$RT" || true); fi
+            fi
+            if [ -z "$UDID" ]; then echo "No Simulator for ${dev%@*}: skipped"; continue; fi
             NAME=$(xcrun simctl list devices -j | jq -r --arg u "$UDID" '.devices[][] | select(.udid == $u) | .name')
             echo "$NAME ($UDID)"
             xcrun simctl boot "$UDID" || true
@@ -66,6 +77,21 @@ jobs:
             xcrun simctl launch "$UDID" "$ID" -PXRShowSettings YES -tour.seen YES
             sleep 6
             xcrun simctl io "$UDID" screenshot "shots/$TAG-3-settings.png"
+            xcrun simctl terminate "$UDID" "$ID" || true
+            # 4. The quick-action menu (Android's menu: tiles, then cards).
+            xcrun simctl launch "$UDID" "$ID" -PXRShowQuickActions YES -tour.seen YES
+            sleep 6
+            xcrun simctl io "$UDID" screenshot "shots/$TAG-4-quick-actions.png"
+            xcrun simctl terminate "$UDID" "$ID" || true
+            # 5. The wallpaper picker.
+            xcrun simctl launch "$UDID" "$ID" -PXRShowWallpaper YES -tour.seen YES
+            sleep 8
+            xcrun simctl io "$UDID" screenshot "shots/$TAG-5-wallpaper.png"
+            xcrun simctl terminate "$UDID" "$ID" || true
+            # 6. The phone's own screen: header, preview, trackpad and key bar.
+            xcrun simctl launch "$UDID" "$ID" -tour.seen YES -guide.buttons.seen YES
+            sleep 6
+            xcrun simctl io "$UDID" screenshot "shots/$TAG-6-phone.png"
             xcrun simctl terminate "$UDID" "$ID" || true
             xcrun simctl shutdown "$UDID" || true
           done

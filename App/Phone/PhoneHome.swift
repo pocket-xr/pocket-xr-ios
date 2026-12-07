@@ -2,72 +2,59 @@ import PocketXRCore
 import SwiftUI
 import UIKit
 
-/// The phone's screen: the Space's preview when no glasses are connected (else a line saying it is on the glasses),
-/// the trackpad, and the window and Space keys.
+/// What the phone's screen can open over itself. The quick-action sheet asks for these; one sheet at a time, so the
+/// sheet closes first and the next opens when it has gone.
+enum PhoneSheet {
+    case settings, wallpaper, pocket, guide, check, iphoneApps
+}
+
+/// The phone's screen: a header (menu, status, Keyboard), the Space's preview when no glasses are connected (else a
+/// card saying it is on the glasses), the trackpad and the key bar. On a wide screen (an iPad, a phone on its side, the
+/// iPhone Duo open) it splits in two either side of the middle: controls on one side, the trackpad on the other.
 struct PhoneHome: View {
     @EnvironmentObject var model: AppModel
     @ObservedObject var space = SpaceController.shared
     @ObservedObject var pcVr = PcVrSession.shared
+    @Environment(\.horizontalSizeClass) private var hSize
     @State private var showSettings = UserDefaults.standard.bool(forKey: "PXRShowSettings")
     @State private var showTour = !UserDefaults.standard.bool(forKey: "tour.seen") && !UserDefaults.standard.bool(forKey: "PXRDemo")
     @State private var showGuide = false
     @State private var pocket = false
+    // The screenshots workflow opens these with launch arguments, as it does Settings.
+    @State private var showQuick = UserDefaults.standard.bool(forKey: "PXRShowQuickActions")
+    @State private var showWallpaper = UserDefaults.standard.bool(forKey: "PXRShowWallpaper")
+    @State private var showCheck = false
+    @State private var pending: PhoneSheet?
+    @State private var windowSize = CGSize.zero
+
+    private enum PageLayout { case column, sideBySide, stacked }
 
     var body: some View {
-        VStack(spacing: 10) {
-            HStack {
-                Text("Pocket XR").font(.headline)
-                Spacer()
-                Text(statusLine).font(.caption).foregroundStyle(.secondary)
-                if space.recording { Image(systemName: "record.circle.fill").foregroundStyle(.red).accessibilityLabel("Recording") }
-                if space.steady { Text("Steady").font(.caption.bold()).foregroundStyle(Color.accentColor) }
-                if space.onGlasses {
-                    Button { pocket = true } label: { Image(systemName: "iphone.slash") }
-                        .accessibilityLabel("Pocket mode")
+        GeometryReader { g in
+            let layout = layoutShape(g.size)
+            Group {
+                switch layout {
+                case .sideBySide:
+                    FoldSplit(axis: .horizontal, windowSize: windowSize) { controlsPane } second: { trackpadPane }
+                case .stacked:
+                    FoldSplit(axis: .vertical, windowSize: windowSize) { controlsPane } second: { trackpadPane }
+                case .column:
+                    column(previewHeight: min(g.size.width * 9 / 16, g.size.height * 0.28))
                 }
-                Button { showSettings = true } label: { Image(systemName: "gearshape") }
-                    .accessibilityLabel("Settings")
             }
-            .padding(.horizontal, 4)
-            if model.glassesSetupCard {
-                setupCard
-            }
-            if pcVr.active {
-                VStack(spacing: 10) {
-                    Label("PC VR", systemImage: "gamecontroller.fill").font(.headline)
-                    Text(pcVr.state).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
-                    Button { pcVr.close() } label: { Label("Back to your Space", systemImage: "arrow.uturn.backward") }
-                        .buttonStyle(.borderedProminent)
-                }
-                .frame(maxWidth: .infinity, minHeight: 120)
-            } else if space.onGlasses {
-                Label("The Space is on your glasses", systemImage: "eyeglasses")
-                    .font(.subheadline).foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, minHeight: 36)
-            } else {
-                SpacePreview()
-                    .aspectRatio(16 / 9, contentMode: .fit)
-                    .clipShape(RoundedRectangle(cornerRadius: 16))
-                    .overlay(alignment: .bottomLeading) {
-                        Text("Preview: no glasses connected").font(.caption2).padding(6).foregroundStyle(.white.opacity(0.6))
-                    }
-            }
-            ZStack {
-                TrackpadRepresentable()
-                KeyCatcherRepresentable(keyboard: space.keyboardOn).frame(width: 1, height: 1).opacity(0.01)
-            }
-            .frame(maxHeight: .infinity)
-            if space.mode != .none {
-                Text(modeHint).font(.footnote).foregroundStyle(Color.accentColor)
-            }
-            keys
         }
         .padding(12)
-        .background(Color.black.ignoresSafeArea())
-        .preferredColorScheme(.dark)
+        .background(WindowSizeReader(size: $windowSize))
+        .themedPage()
+        .sheet(isPresented: $showQuick, onDismiss: runPending) {
+            QuickActionsSheet(openSheet: openSheet) { showQuick = false }.environmentObject(model)
+        }
         .sheet(isPresented: $showSettings) { SettingsView().environmentObject(model) }
+        .sheet(isPresented: $showWallpaper) { WallpaperSheet() }
+        .sheet(isPresented: $showCheck) { SetupCheckView().environmentObject(model) }
         .sheet(isPresented: $showTour) { TourView() }
         .sheet(isPresented: $showGuide) { ButtonsGuideView() }
+        .sheet(isPresented: $space.iphoneAppsShown) { IPhoneAppsView() }
         .fullScreenCover(isPresented: $pocket) { PocketModeView() }
         .onChange(of: space.onGlasses) { _, on in
             // Android 1.6.38: the first time the trackpad is used with the Space up, it shows what each button does.
@@ -75,6 +62,163 @@ struct PhoneHome: View {
                 showGuide = true
             }
         }
+    }
+
+    /// From the space the page has, never the device's name: wider than tall and roomy splits side by side (a phone on
+    /// its side, an iPad, the iPhone Duo open); regular width but taller than wide splits top and bottom (an iPad or
+    /// the Duo open, upright); anything narrower (a phone, the Duo closed) is one column.
+    private func layoutShape(_ size: CGSize) -> PageLayout {
+        if size.width > size.height, size.width >= 600 { return .sideBySide }
+        if hSize == .regular, size.width >= 600 { return .stacked }
+        return .column
+    }
+
+    // MARK: Layouts
+
+    private func column(previewHeight: CGFloat) -> some View {
+        VStack(spacing: 10) {
+            header
+            if model.glassesSetupCard { setupCard }
+            stage(previewHeight: previewHeight)
+            trackpad
+            keyBar
+        }
+    }
+
+    /// The controls' half of a split screen: everything but the trackpad, the quick actions laid out in full.
+    private var controlsPane: some View {
+        VStack(spacing: 10) {
+            header
+            ScrollView {
+                VStack(spacing: 10) {
+                    if model.glassesSetupCard { setupCard }
+                    stage(previewHeight: 220)
+                    keyBar
+                    QuickActions(openSheet: openSheet, close: {})
+                }
+                .padding(.bottom, 12)
+            }
+            .scrollIndicators(.hidden)
+        }
+    }
+
+    private var trackpadPane: some View { trackpad }
+
+    // MARK: Parts
+
+    /// Android's trackpad header: the menu at the start, the status in the middle (a tap opens the glasses check), the
+    /// Keyboard pill at the end.
+    private var header: some View {
+        HStack(spacing: 10) {
+            Button { showQuick = true } label: {
+                Image(systemName: "line.3.horizontal")
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(Theme.ink)
+                    .frame(width: 40, height: 40)
+                    .background(Theme.card, in: Circle())
+                    .overlay(Circle().strokeBorder(Theme.rim, lineWidth: 1))
+            }
+            .buttonStyle(PressScale())
+            .accessibilityLabel(L("Menu"))
+            Spacer(minLength: 4)
+            Button { showCheck = true } label: {
+                VStack(spacing: 1) {
+                    HStack(spacing: 6) {
+                        Text("Pocket XR").font(.headline).foregroundStyle(Theme.ink)
+                        if space.recording {
+                            Image(systemName: "record.circle.fill").foregroundStyle(Theme.recording).accessibilityLabel(L("Recording"))
+                        }
+                        if space.steady {
+                            Text(L("Steady")).font(.caption.bold()).foregroundStyle(Theme.chosenInk)
+                                .padding(.horizontal, 6).padding(.vertical, 1)
+                                .background(Theme.chosenFill, in: Capsule())
+                        }
+                        Image(systemName: "chevron.down").font(.caption2.weight(.bold)).foregroundStyle(Theme.ink3)
+                    }
+                    Text(statusLine).font(.caption).foregroundStyle(Theme.ink2).lineLimit(1).truncationMode(.tail)
+                }
+            }
+            .buttonStyle(.plain)
+            .accessibilityElement(children: .combine)
+            .accessibilityHint(L("Glasses setup check"))
+            Spacer(minLength: 4)
+            PillButton(symbol: "keyboard", title: L("Keyboard"), on: space.keyboardOn) { space.keyboardOn.toggle() }
+        }
+    }
+
+    /// Above the trackpad: PC VR while it runs, a card while the Space is on the glasses, else the Space's preview.
+    /// Wallpaper is one tap from here either way (owner: wallpapers were too hard to find).
+    @ViewBuilder
+    private func stage(previewHeight: CGFloat) -> some View {
+        if pcVr.active {
+            VStack(spacing: 10) {
+                Label("PC VR", systemImage: "gamecontroller.fill").font(.headline).foregroundStyle(Theme.ink)
+                Text(pcVr.state).font(.subheadline).foregroundStyle(Theme.ink2).multilineTextAlignment(.center)
+                PillButton(symbol: "arrow.uturn.backward", title: L("Back to your Space"), prominent: true) { pcVr.close() }
+            }
+            .frame(maxWidth: .infinity, minHeight: 120)
+            .themedCard()
+        } else if space.onGlasses {
+            HStack(spacing: 12) {
+                Image(systemName: "eyeglasses")
+                    .font(.system(size: 20, weight: .semibold))
+                    .foregroundStyle(Theme.chosenInk)
+                    .frame(width: 40, height: 40)
+                    .background(Theme.chosenFill, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                Text(L("The Space is on your glasses")).font(.subheadline.weight(.medium)).foregroundStyle(Theme.ink)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                PillButton(symbol: "photo", title: L("Wallpaper")) { openSheet(.wallpaper) }
+            }
+            .themedCard(padding: 12)
+        } else {
+            SpacePreview()
+                .aspectRatio(16 / 9, contentMode: .fit)
+                .frame(maxHeight: previewHeight)
+                .clipShape(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).strokeBorder(Theme.rim, lineWidth: 1))
+                .overlay(alignment: .bottomLeading) {
+                    Text(L("Preview: no glasses connected")).font(.caption2).padding(8).foregroundStyle(.white.opacity(0.6))
+                }
+                .overlay(alignment: .topTrailing) {
+                    PillButton(symbol: "photo", title: L("Wallpaper")) { openSheet(.wallpaper) }.padding(8)
+                }
+                .frame(maxWidth: .infinity)
+        }
+    }
+
+    /// The trackpad, and under it what a window mode does while one is on, with Done to end it. The line sits outside
+    /// the pad so it never takes the pad's touches.
+    private var trackpad: some View {
+        VStack(spacing: 8) {
+            ZStack {
+                TrackpadRepresentable()
+                KeyCatcherRepresentable(keyboard: space.keyboardOn).frame(width: 1, height: 1).opacity(0.01)
+            }
+            .frame(maxHeight: .infinity)
+            if space.mode != .none {
+                HStack(spacing: 10) {
+                    Text(modeHint).font(.footnote).foregroundStyle(Theme.chosenInk).frame(maxWidth: .infinity, alignment: .leading)
+                    PillButton(symbol: nil, title: L("Done"), on: true) { space.setMode(space.mode) }
+                }
+                .padding(.horizontal, 12).padding(.vertical, 8)
+                .background(Theme.chosenFill, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            }
+        }
+    }
+
+    /// The keys used all the time, in one calm bar. Move, Resize, Depth, Lock and Pointer are in the menu (and laid out
+    /// beside the bar on a wide screen); More opens the menu.
+    private var keyBar: some View {
+        HStack(spacing: 4) {
+            KeyButton(symbol: "square.grid.2x2", title: L("Apps")) { _ = space.openLauncher() }
+            KeyButton(symbol: "switch.2", title: L("Control")) { _ = space.openControlCenter() }
+            KeyButton(symbol: "chevron.backward", title: L("Back")) { space.back() }
+            KeyButton(symbol: "scope", title: L("Recentre")) { space.recentre() }
+            KeyButton(symbol: "ellipsis.circle", title: L("More")) { showQuick = true }
+        }
+        .padding(4)
+        .background(Theme.card, in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).strokeBorder(Theme.rim, lineWidth: 1))
     }
 
     private var statusLine: String {
@@ -91,19 +235,16 @@ struct PhoneHome: View {
     /// A card in the page, not a sheet, so it never fights the tour or the buttons guide for the screen.
     private var setupCard: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Label(L(GlassesSetup.cardTitle), systemImage: "eyeglasses").font(.subheadline.bold())
-            ForEach(GlassesSetup.oneSteps.prefix(2), id: \.self) { Text(L($0)).font(.footnote) }
-            Text(L(GlassesSetup.oneCheck)).font(.footnote).foregroundStyle(.secondary)
-            Button(L("Got it")) {
+            Label(L(GlassesSetup.cardTitle), systemImage: "eyeglasses").font(.subheadline.bold()).foregroundStyle(Theme.ink)
+            ForEach(GlassesSetup.oneSteps.prefix(2), id: \.self) { Text(L($0)).font(.footnote).foregroundStyle(Theme.ink) }
+            Text(L(GlassesSetup.oneCheck)).font(.footnote).foregroundStyle(Theme.ink2)
+            PillButton(symbol: nil, title: L("Got it"), prominent: true) {
                 UserDefaults.standard.set(true, forKey: GlassesSetup.seenKey)
                 model.glassesSetupCard = false
                 AppLog.line("glasses: setup card closed")
             }
-            .buttonStyle(.borderedProminent)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(12)
-        .background(Color.white.opacity(0.1), in: RoundedRectangle(cornerRadius: 12))
+        .themedCard(padding: 14)
     }
 
     private var modeHint: String {
@@ -116,39 +257,32 @@ struct PhoneHome: View {
         }
     }
 
-    private var keys: some View {
-        VStack(spacing: 8) {
-            HStack(spacing: 8) {
-                key("square.grid.2x2", "Apps") { _ = space.openLauncher() }
-                key("switch.2", "Control") { _ = space.openControlCenter() }
-                key("keyboard", "Keyboard", on: space.keyboardOn) { space.keyboardOn.toggle() }
-                key("chevron.backward", "Back") { space.back() }
-                key("scope", "Recentre") { space.recentre() }
-            }
-            HStack(spacing: 8) {
-                key("arrow.up.and.down.and.arrow.left.and.right", "Move", on: space.mode == .move) { space.setMode(.move) }
-                key("arrow.up.left.and.arrow.down.right", "Resize", on: space.mode == .resize) { space.setMode(.resize) }
-                key("square.3.layers.3d", "Depth", on: space.mode == .depth) { space.setMode(.depth) }
-                key(space.space.locked ? "lock.fill" : "lock.open", "Lock", on: space.space.locked) { space.setLocked(!space.space.locked) }
-                key("dot.radiowaves.up.forward", "Pointer", on: space.spatialMouse) {
-                    space.spatialMouse.toggle()
-                    SpatialMouse.shared.set(space.spatialMouse)
-                }
-            }
+    // MARK: Sheets
+
+    private func openSheet(_ s: PhoneSheet) {
+        if showQuick {
+            pending = s
+            showQuick = false
+        } else {
+            present(s)
         }
     }
 
-    private func key(_ symbol: String, _ title: String, on: Bool = false, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            VStack(spacing: 4) {
-                Image(systemName: symbol).font(.system(size: 18, weight: .semibold))
-                Text(L(title)).font(.caption2)
-            }
-            .frame(maxWidth: .infinity, minHeight: 52)
-            .background(on ? Color.accentColor.opacity(0.35) : Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
+    private func runPending() {
+        guard let p = pending else { return }
+        pending = nil
+        present(p)
+    }
+
+    private func present(_ s: PhoneSheet) {
+        switch s {
+        case .settings: showSettings = true
+        case .wallpaper: showWallpaper = true
+        case .pocket: pocket = true
+        case .guide: showGuide = true
+        case .check: showCheck = true
+        case .iphoneApps: space.iphoneAppsShown = true
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel(title)
     }
 }
 
@@ -216,19 +350,22 @@ struct ButtonsGuideView: View {
                 ForEach(Self.rows.indices, id: \.self) { i in
                     let r = Self.rows[i]
                     HStack(alignment: .top, spacing: 14) {
-                        Image(systemName: r.symbol).font(.title3).frame(width: 30).foregroundStyle(Color.accentColor)
+                        Image(systemName: r.symbol).font(.title3).frame(width: 30).foregroundStyle(Theme.chosenInk)
                         VStack(alignment: .leading, spacing: 3) {
-                            Text(L(r.title)).font(.headline)
-                            Text(L(r.text)).font(.subheadline).foregroundStyle(.secondary)
+                            Text(L(r.title)).font(.headline).foregroundStyle(Theme.ink)
+                            Text(L(r.text)).font(.subheadline).foregroundStyle(Theme.ink2)
                         }
                     }
                     .padding(.vertical, 2)
+                    .listRowBackground(Theme.card)
                 }
             }
+            .scrollContentBackground(.hidden)
+            .themedPage()
+            .themedNavigationBar()
             .navigationTitle("What the buttons do")
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
         }
-        .preferredColorScheme(.dark)
         .onDisappear { UserDefaults.standard.set(true, forKey: Self.seenKey) }
     }
 }

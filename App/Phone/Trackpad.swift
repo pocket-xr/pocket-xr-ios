@@ -3,6 +3,7 @@ import GameController
 import PocketXRCore
 import SwiftUI
 import UIKit
+import UIKit.UIGestureRecognizerSubclass
 
 /// The phone as a trackpad: one finger moves the pointer, a tap clicks, two fingers scroll, a pinch resizes the
 /// focused window, three-finger swipes go between windows (left, right), open the launcher (up) and the Control
@@ -17,20 +18,43 @@ final class TrackpadView: UIView, UIGestureRecognizerDelegate {
     private var pressMoved = false
     private var pressPicked = false
     private let hint = UILabel()
+    /// The pad's art (Android's TrackpadViews): a navy panel with a fine dot grid, and a soft blue light under each
+    /// finger. Drawing only: the gesture recognisers below are what the trackpad does.
+    private let glowLayer = CALayer()
+    private var glows = [ObjectIdentifier: CAGradientLayer]()
+    private static let glowRadius: CGFloat = 52
 
     override init(frame: CGRect) {
         super.init(frame: frame)
-        backgroundColor = UIColor(red: 0.08, green: 0.09, blue: 0.11, alpha: 1)
-        layer.cornerRadius = 24
+        backgroundColor = .clear
+        isOpaque = false
+        contentMode = .redraw
+        layer.cornerRadius = 28
+        layer.cornerCurve = .continuous
         layer.borderWidth = 1
         layer.borderColor = UIColor.white.withAlphaComponent(0.08).cgColor
+        glowLayer.masksToBounds = true
+        glowLayer.cornerRadius = 28
+        glowLayer.cornerCurve = .continuous
+        layer.addSublayer(glowLayer)
         isMultipleTouchEnabled = true
-        hint.text = "Trackpad"
-        hint.textColor = UIColor.white.withAlphaComponent(0.22)
-        hint.font = .systemFont(ofSize: 15, weight: .medium)
+        // The pad as one element for VoiceOver, named as before; the small word at its foot is for the eye.
+        isAccessibilityElement = true
+        accessibilityLabel = L("Trackpad")
+        accessibilityHint = L("Slide to move the dot, tap to click")
+        accessibilityTraits = .allowsDirectInteraction
+        hint.text = L("Trackpad")
+        hint.textColor = UIColor.white.withAlphaComponent(0.18)
+        hint.font = .systemFont(ofSize: 12, weight: .semibold)
+        hint.isAccessibilityElement = false
         hint.translatesAutoresizingMaskIntoConstraints = false
         addSubview(hint)
-        NSLayoutConstraint.activate([hint.centerXAnchor.constraint(equalTo: centerXAnchor), hint.centerYAnchor.constraint(equalTo: centerYAnchor)])
+        NSLayoutConstraint.activate([hint.centerXAnchor.constraint(equalTo: centerXAnchor),
+                                     hint.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -12)])
+
+        // Watches fingers for the light only; it never recognises, never blocks the others and never delays touches.
+        let watcher = TouchWatcher { [weak self] touches, phase in self?.light(touches, phase) }
+        addGestureRecognizer(watcher)
 
         let one = UIPanGestureRecognizer(target: self, action: #selector(onePan(_:)))
         one.minimumNumberOfTouches = 1
@@ -57,6 +81,81 @@ final class TrackpadView: UIView, UIGestureRecognizerDelegate {
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        glowLayer.frame = bounds
+        CATransaction.commit()
+    }
+
+    /// The panel: navy, a little lighter at the top, a dot every 22 pt and a brighter dot in the middle.
+    override func draw(_ rect: CGRect) {
+        guard let ctx = UIGraphicsGetCurrentContext() else { return }
+        let shape = UIBezierPath(roundedRect: bounds, cornerRadius: 28)
+        ctx.saveGState()
+        shape.addClip()
+        let colours = [UIColor(red: 0.105, green: 0.122, blue: 0.161, alpha: 1).cgColor,
+                       UIColor(red: 0.071, green: 0.082, blue: 0.110, alpha: 1).cgColor] as CFArray
+        if let g = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colours, locations: [0, 1]) {
+            ctx.drawLinearGradient(g, start: CGPoint(x: 0, y: 0), end: CGPoint(x: 0, y: bounds.height), options: [])
+        }
+        let step: CGFloat = 22
+        let r: CGFloat = 1.1
+        let cols = Int((bounds.width - 2 * step) / step)
+        let rows = Int((bounds.height - 2 * step) / step)
+        if cols > 0, rows > 0 {
+            let x0 = (bounds.width - CGFloat(cols) * step) / 2
+            let y0 = (bounds.height - CGFloat(rows) * step) / 2
+            ctx.setFillColor(UIColor.white.withAlphaComponent(0.13).cgColor)
+            for i in 0...cols {
+                for j in 0...rows {
+                    ctx.fillEllipse(in: CGRect(x: x0 + CGFloat(i) * step - r, y: y0 + CGFloat(j) * step - r, width: 2 * r, height: 2 * r))
+                }
+            }
+        }
+        ctx.setFillColor(UIColor.white.withAlphaComponent(0.35).cgColor)
+        ctx.fillEllipse(in: CGRect(x: bounds.midX - 2, y: bounds.midY - 2, width: 4, height: 4))
+        ctx.restoreGState()
+    }
+
+    /// The soft blue light under each finger: on at once, following the finger, fading out when it lifts.
+    private func light(_ touches: Set<UITouch>, _ phase: UITouch.Phase) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        for t in touches {
+            let key = ObjectIdentifier(t)
+            let p = t.location(in: self)
+            let d = Self.glowRadius * 2
+            switch phase {
+            case .began:
+                let g = CAGradientLayer()
+                g.type = .radial
+                g.startPoint = CGPoint(x: 0.5, y: 0.5)
+                g.endPoint = CGPoint(x: 1, y: 1)
+                let blue = UIColor(Look.accent)
+                g.colors = [blue.withAlphaComponent(0.42).cgColor, blue.withAlphaComponent(0.12).cgColor, blue.withAlphaComponent(0).cgColor]
+                g.locations = [0, 0.45, 1]
+                g.frame = CGRect(x: p.x - d / 2, y: p.y - d / 2, width: d, height: d)
+                glowLayer.addSublayer(g)
+                glows[key]?.removeFromSuperlayer()
+                glows[key] = g
+            case .moved:
+                glows[key]?.frame = CGRect(x: p.x - d / 2, y: p.y - d / 2, width: d, height: d)
+            default:
+                guard let g = glows.removeValue(forKey: key) else { continue }
+                let fade = CABasicAnimation(keyPath: "opacity")
+                fade.fromValue = 1
+                fade.toValue = 0
+                fade.duration = 0.35
+                g.opacity = 0
+                g.add(fade, forKey: "fade")
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { g.removeFromSuperlayer() }
+            }
+        }
+        CATransaction.commit()
+    }
 
     func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
         // Two-finger scroll and pinch together; a press and the one-finger pan together (press then drag a window).
@@ -133,6 +232,47 @@ final class TrackpadView: UIView, UIGestureRecognizerDelegate {
 
     @objc private func swipe(_ g: UISwipeGestureRecognizer) {
         SpaceController.shared.swipe(g.direction)
+    }
+}
+
+/// Sees every finger on the trackpad, for its light, and nothing more: it stays possible until the fingers lift, and
+/// can neither stop nor be stopped by the trackpad's own recognisers, so what the trackpad does is unchanged.
+final class TouchWatcher: UIGestureRecognizer {
+    private let report: (Set<UITouch>, UITouch.Phase) -> Void
+    private var down = 0
+
+    init(report: @escaping (Set<UITouch>, UITouch.Phase) -> Void) {
+        self.report = report
+        super.init(target: nil, action: nil)
+        cancelsTouchesInView = false
+        delaysTouchesBegan = false
+        delaysTouchesEnded = false
+    }
+
+    override func canPrevent(_ preventedGestureRecognizer: UIGestureRecognizer) -> Bool { false }
+    override func canBePrevented(by preventingGestureRecognizer: UIGestureRecognizer) -> Bool { false }
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+        down += touches.count
+        report(touches, .began)
+    }
+
+    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) { report(touches, .moved) }
+
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) { lifted(touches, .ended) }
+
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) { lifted(touches, .cancelled) }
+
+    private func lifted(_ touches: Set<UITouch>, _ phase: UITouch.Phase) {
+        report(touches, phase)
+        down = max(0, down - touches.count)
+        // All fingers up: finish, so the next touch starts afresh.
+        if down == 0 { state = .failed }
+    }
+
+    override func reset() {
+        super.reset()
+        down = 0
     }
 }
 

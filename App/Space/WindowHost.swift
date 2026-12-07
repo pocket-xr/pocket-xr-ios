@@ -165,6 +165,8 @@ final class WebContent: NSObject, SpaceContent, WKNavigationDelegate, WKUIDelega
     func load(_ url: String) {
         if url == TestPage.url {
             web.loadHTMLString(TestPage.html, baseURL: nil)
+        } else if url == IPhoneAppsPage.url {
+            web.loadHTMLString(IPhoneAppsPage.html(), baseURL: nil)
         } else if let u = URL(string: url) {
             web.load(URLRequest(url: u))
         }
