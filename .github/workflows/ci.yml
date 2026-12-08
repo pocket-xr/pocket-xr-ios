@@ -92,8 +92,9 @@ jobs:
           PC_ARGS=()
           if [ -n "${HOST:-}" ]; then
             PXR_HOST_TEST=1 "$HOST" --host --seconds 500 > host.log 2>&1 &
-            # The PIN the app shows (-PXRPcPin) given to the host, again and again while it may be pairing.
-            (for i in $(seq 1 60); do "$HOST" --host-pin 4321 >/dev/null 2>&1 || true; sleep 2; done) &
+            # The PIN the app shows (-PXRPcPin) given to the host, again and again while it may be pairing: for the
+            # host's whole 500 s, as the Simulator can take over 3 minutes to boot (8 Dec 2026) and 2 minutes ran out.
+            (for i in $(seq 1 250); do "$HOST" --host-pin 4321 >/dev/null 2>&1 || true; sleep 2; done) &
             PC_ARGS=(-PXRPcAddress 127.0.0.1:50989 -PXRPcAddress2 127.0.0.1:51989 -PXRPcPin 4321)
           fi
           UDID=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | test("iOS-26")) | .value[] | select(.name | test("^iPhone"))][0].udid')
