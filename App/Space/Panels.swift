@@ -46,6 +46,8 @@ struct LauncherSite: Codable, Equatable {
     static let pcScreen = "pocketxr:pcscreen"
     /// Not a site: PC VR (SteamVR games from a Windows PC).
     static let pcVr = "pocketxr:pcvr"
+    /// Not a site: explains why iPhone apps are not windows here (IPhoneAppsPage, IPhoneAppsView).
+    static let iphoneApps = "pocketxr:iphoneapps"
 
     static let defaults: [LauncherSite] = [
         LauncherSite(name: "PC VR", url: LauncherSite.pcVr, symbol: "gamecontroller.fill"),
@@ -55,8 +57,38 @@ struct LauncherSite: Codable, Equatable {
         LauncherSite(name: "Gmail", url: "https://mail.google.com", symbol: "envelope.fill"),
         LauncherSite(name: "Docs", url: "https://docs.google.com", symbol: "doc.text.fill"),
         LauncherSite(name: "Wikipedia", url: "https://en.m.wikipedia.org", symbol: "book.fill"),
+        LauncherSite(name: "iPhone apps", url: LauncherSite.iphoneApps, symbol: "apps.iphone"),
         LauncherSite(name: "Test page", url: TestPage.url, symbol: "checkmark.seal.fill"),
     ]
+}
+
+/// The glasses' half of the iPhone apps tile: a short page, in a window, in the phone's language.
+enum IPhoneAppsPage {
+    static let url = "pocketxr:iphoneapps"
+
+    /// The lines, shared with the phone's IPhoneAppsView so both say the same.
+    static let lines = [
+        "iOS does not let any app show other apps inside it. So iPhone apps cannot be windows here.",
+        "Open an app on the phone and the glasses show it as a plain mirror of the phone's screen.",
+        "Come back to Pocket XR and your Space comes back.",
+        "Websites open as windows. YouTube, Gmail and Netflix all work in the browser: open them from Apps.",
+    ]
+
+    static func html() -> String {
+        func esc(_ s: String) -> String {
+            s.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;").replacingOccurrences(of: ">", with: "&gt;")
+        }
+        let items = lines.map { "<p>\(esc(L($0)))</p>" }.joined()
+        return """
+        <!doctype html><html><head><meta name="viewport" content="width=device-width"><title>\(esc(L("iPhone apps")))</title>
+        <style>
+          body { background:#0B0D12; color:rgba(255,255,255,0.92); font:30px -apple-system, sans-serif; margin:56px; }
+          h1 { font-size:44px; margin:0 0 28px; }
+          p { background:#1A1D24; border:1px solid rgba(255,255,255,0.08); border-radius:20px; padding:22px 28px; margin:0 0 16px;
+              line-height:1.35; }
+        </style></head><body><h1>\(esc(L("iPhone apps")))</h1>\(items)</body></html>
+        """
+    }
 }
 
 /// The launcher: a search or address field, the time and battery, and a grid of sites. Opening a site opens a new
@@ -110,8 +142,11 @@ final class LauncherPanel: PanelContent {
         grid.spacing = 16
         grid.distribution = .fillEqually
         var row: UIStackView?
+        // Four across as on Android; five once there are more than eight, so the tiles still fit the launcher's height
+        // in two rows.
+        let columns = sites.count > 8 ? 5 : 4
         for (i, site) in sites.enumerated() {
-            if i % 4 == 0 {
+            if i % columns == 0 {
                 let r = UIStackView()
                 r.axis = .horizontal
                 r.spacing = 16
@@ -138,7 +173,7 @@ final class LauncherPanel: PanelContent {
             tiles.append(b)
             row?.addArrangedSubview(b)
         }
-        while let r = row, r.arrangedSubviews.count < 4 { r.addArrangedSubview(UIView()) }
+        while let r = row, r.arrangedSubviews.count < columns { r.addArrangedSubview(UIView()) }
         stack.addArrangedSubview(grid)
         tick()
         timer = Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { [weak self] _ in self?.tick() }

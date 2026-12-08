@@ -5,20 +5,23 @@ import SwiftUI
 /// with that PC screen; a change applies when it next connects, as on Android.
 struct PcScreensSection: View {
     var body: some View {
-        Section {
-            ForEach(0..<SpaceWindows.pcScreens, id: \.self) { slot in
-                NavigationLink {
-                    PcScreenOptions(slot: slot)
-                } label: {
-                    let s = PcScreenStore.load(slot)
-                    LabeledContent(String(format: L("PC screen %@"), "\(slot + 1)"),
-                                   value: s.pcName ?? (s.address.isEmpty ? L("Not set up") : s.address))
+        VStack(alignment: .leading, spacing: 10) {
+            SectionHeader(title: L("PC screens"))
+            VStack(spacing: 0) {
+                ForEach(0..<SpaceWindows.pcScreens, id: \.self) { slot in
+                    if slot > 0 { CardDivider() }
+                    NavigationLink {
+                        PcScreenOptions(slot: slot)
+                    } label: {
+                        let s = PcScreenStore.load(slot)
+                        RowLabel(symbol: "desktopcomputer", title: String(format: L("PC screen %@"), "\(slot + 1)"),
+                                 value: s.pcName ?? (s.address.isEmpty ? L("Not set up") : s.address))
+                    }
+                    .buttonStyle(.plain)
                 }
             }
-        } header: {
-            Text("PC screens")
-        } footer: {
-            Text("Up to six PC screens at once, each from its own computer or its own screen there.")
+            .themedCard(padding: 14)
+            CardFootnote(text: L("Up to six PC screens at once, each from its own computer or its own screen there."))
         }
     }
 }
@@ -33,39 +36,35 @@ private struct PcScreenOptions: View {
     }
 
     var body: some View {
-        Form {
-            Section {
-                Picker("Screen size", selection: Binding(get: { store.screenSize }, set: { v in
+        ScrollView {
+            VStack(alignment: .leading, spacing: 10) {
+                SectionHeader(title: L("Screen size"))
+                ChoiceCards(options: PcScreenShape.sizes.map { k in
+                    ChoiceCards<String>.Option(value: k, title: k == "window" ? L("Window") : k.replacingOccurrences(of: "x", with: "×"))
+                }, selection: store.screenSize, enabled: !store.ownScreen) { v in
                     store.screenSize = v
                     save("size \(v)")
-                })) {
-                    ForEach(PcScreenShape.sizes, id: \.self) { k in
-                        Text(k == "window" ? L("Window") : k.replacingOccurrences(of: "x", with: "×")).tag(k)
-                    }
                 }
-                .pickerStyle(.segmented)
-                .disabled(store.ownScreen)
-            } header: {
-                Text("Screen size")
-            } footer: {
-                Text("The size your computer makes this screen at. Window follows the window's shape. Needs Pocket XR on the computer, or Apollo; changes apply when the screen next connects.")
-            }
-            Section {
-                Picker("Screen", selection: Binding(get: { store.ownScreen }, set: { v in
+                .themedCard(padding: 12)
+                CardFootnote(text: L("The size your computer makes this screen at. Window follows the window's shape. Needs Pocket XR on the computer, or Apollo; changes apply when the screen next connects."))
+                SectionHeader(title: L("Screen"))
+                ChoiceCards(options: [ChoiceCards<Bool>.Option(value: false, title: L("A new one")),
+                                      ChoiceCards<Bool>.Option(value: true, title: L("Its own"))],
+                            selection: store.ownScreen) { v in
                     store.ownScreen = v
                     save(v ? "screen its own" : "screen a new one")
-                })) {
-                    Text("A new one").tag(false)
-                    Text("Its own").tag(true)
                 }
-                .pickerStyle(.segmented)
-            } header: {
-                Text("Screen")
-            } footer: {
-                Text("A new one adds a screen to your computer, beside its own. Its own shows the computer's main screen, as it is (Windows, Mac and Linux). Changes apply when the screen next connects.")
+                .themedCard(padding: 12)
+                CardFootnote(text: L("A new one adds a screen to your computer, beside its own. Its own shows the computer's main screen, as it is (Windows, Mac and Linux). Changes apply when the screen next connects."))
             }
+            .padding(.horizontal, 16)
+            .padding(.bottom, 24)
+            .frame(maxWidth: 720)
+            .frame(maxWidth: .infinity)
         }
+        .themedPage()
         .navigationTitle(String(format: L("PC screen %@"), "\(slot + 1)"))
+        .themedNavigationBar()
     }
 
     private func save(_ what: String) {

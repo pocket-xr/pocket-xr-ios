@@ -33,6 +33,8 @@ final class SpaceController: ObservableObject {
     @Published private(set) var recording = false
     /// Where the Space is drawn: the glasses, or the phone's preview when no glasses are connected.
     @Published private(set) var onGlasses = false
+    /// The phone explains iPhone apps (the launcher's iPhone apps tile): iOS shows no other app inside Pocket XR.
+    @Published var iphoneAppsShown = false
 
     private(set) var pointer = SpacePointer()
     private(set) var pointerDistance = SpaceLayout.defaultDistance
@@ -723,6 +725,12 @@ final class SpaceController: ObservableObject {
             content = LauncherPanel(sites: LauncherSite.defaults) { [weak self] url in
                 if url == LauncherSite.pcScreen { _ = self?.openPcScreen() }
                 else if url == LauncherSite.pcVr { PcVrSession.shared.open() }
+                else if url == LauncherSite.iphoneApps {
+                    // A short page on the glasses and the same words on the phone, where the user reaches for apps.
+                    _ = self?.openWeb(IPhoneAppsPage.url)
+                    self?.iphoneAppsShown = true
+                    AppLog.line("launcher: iPhone apps explained")
+                }
                 else { _ = self?.openWeb(url) }
             }
         case .pcScreen(let slot):

@@ -162,9 +162,10 @@ final class WallpaperStore: ObservableObject {
         let img: UIImage?
         switch scene {
         case .none: img = nil
-        case .picture: img = UIImage(contentsOfFile: Self.pictureURL.path)?.preparingThumbnail(of: CGSize(width: 192, height: 96))
+        case .picture: img = UIImage(contentsOfFile: Self.pictureURL.path)?.preparingThumbnail(of: CGSize(width: 384, height: 192))
         default:
-            let w = 192, h = 96
+            // Twice the old size: Settings now shows the scenes as large tiles, and a small one looked soft.
+            let w = 384, h = 192
             var px = Wallpaper.Painter.rgba8(scene, width: w, height: h)
             img = px.withUnsafeMutableBytes { buf -> UIImage? in
                 guard let ctx = CGContext(data: buf.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
