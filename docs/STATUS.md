@@ -184,15 +184,6 @@ builds for devices and runs in the Simulator (CI run 47390915675). Uploaded to A
 
 Checked in CI only. Not yet tried on a device.
 
-## Next: My files, PC screen first (8 Dec 2026)
-- iOS lets no app show other apps' windows (research in the Android repo, reports/iOS other app windows on glasses.md), so
-  the Space gets the phone's own things instead. My files is a window listing Documents (On My iPhone, Pocket XR):
-  videos and music play in it with its own play, pause, seek and -10/+10 buttons, photos show in it, PDFs open as
-  themselves and scroll. The phone's menu has My files, which adds from Photos (PhotosPicker, no permission) and Files.
-- The launcher puts PC screen first, then PC VR and My files.
-- The iPhone apps page also points to My files and PC screens, and on an iPad to Stage Manager.
-Written on Windows; core checks and the app not yet built. Not tried on a device.
-
 ## 0.2.2: phone screens in Android's look (8 Dec 2026)
 
 - The phone screens use Android's theme: navy page, cards, tiles and pills. The trackpad has a dot grid and glow,
@@ -203,6 +194,16 @@ Written on Windows; core checks and the app not yet built. Not tried on a device
 - The iPhone Duo layouts keep clear of the fold, but no Duo simulator was available, so they have not been seen.
 
 Checked in CI and Simulator screenshots only. Not yet tried on a device.
+
+## 0.2.3: My files, PC screen first (8 Dec 2026)
+
+- iOS lets no app show other apps' windows (research in the Android repo, reports/iOS other app windows on glasses.md), so
+  the Space gets the phone's own things instead. My files is a window listing Documents (On My iPhone, Pocket XR):
+  videos and music play in it with its own play, pause, seek and -10/+10 buttons, photos show in it, PDFs open as
+  themselves and scroll. The phone's menu has My files, which adds from Photos (PhotosPicker, no permission) and Files.
+- The launcher puts PC screen first, then PC VR and My files.
+- The iPhone apps page also points to My files and PC screens, and on an iPad to Stage Manager.
+Checked in CI (PR #11, merged 0a44208; the Space self-test failed once on its button click and passed on a rerun of the same commit). Not tried on a device.
 
 ## Only a real device can prove
 
