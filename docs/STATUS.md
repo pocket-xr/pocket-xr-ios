@@ -184,6 +184,17 @@ builds for devices and runs in the Simulator (CI run 47390915675). Uploaded to A
 
 Checked in CI only. Not yet tried on a device.
 
+## 0.2.2: phone screens in Android's look (8 Dec 2026)
+
+- The phone screens use Android's theme: navy page, cards, tiles and pills. The trackpad has a dot grid and glow,
+  quick actions open in a sheet, and Settings is themed with Wallpaper first.
+- A launcher tile explains that iPhone apps cannot show on the glasses.
+- Wide screens get two panes. Quick actions fill their row (8 columns from 900 pt, else 4). The Settings and Wallpaper
+  titles are inline and the key labels line up.
+- The iPhone Duo layouts keep clear of the fold, but no Duo simulator was available, so they have not been seen.
+
+Checked in CI and Simulator screenshots only. Not yet tried on a device.
+
 ## Only a real device can prove
 
 - That a USB-C iPhone or iPad shows Pocket XR's own picture on the glasses (rather than mirroring), at what size
