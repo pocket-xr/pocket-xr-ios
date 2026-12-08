@@ -5,7 +5,7 @@ import UIKit
 /// What the phone's screen can open over itself. The quick-action sheet asks for these; one sheet at a time, so the
 /// sheet closes first and the next opens when it has gone.
 enum PhoneSheet {
-    case settings, wallpaper, pocket, guide, check, iphoneApps
+    case settings, wallpaper, pocket, guide, check, iphoneApps, myFiles
 }
 
 /// The phone's screen: a header (menu, status, Keyboard), the Space's preview when no glasses are connected (else a
@@ -24,6 +24,7 @@ struct PhoneHome: View {
     @State private var showQuick = UserDefaults.standard.bool(forKey: "PXRShowQuickActions")
     @State private var showWallpaper = UserDefaults.standard.bool(forKey: "PXRShowWallpaper")
     @State private var showCheck = false
+    @State private var showMyFiles = false
     @State private var pending: PhoneSheet?
     @State private var windowSize = CGSize.zero
 
@@ -55,6 +56,7 @@ struct PhoneHome: View {
         .sheet(isPresented: $showTour) { TourView() }
         .sheet(isPresented: $showGuide) { ButtonsGuideView() }
         .sheet(isPresented: $space.iphoneAppsShown) { IPhoneAppsView() }
+        .sheet(isPresented: $showMyFiles) { MyFilesView() }
         .fullScreenCover(isPresented: $pocket) { PocketModeView() }
         .onChange(of: space.onGlasses) { _, on in
             // Android 1.6.38: the first time the trackpad is used with the Space up, it shows what each button does.
@@ -290,6 +292,7 @@ struct PhoneHome: View {
         case .guide: showGuide = true
         case .check: showCheck = true
         case .iphoneApps: space.iphoneAppsShown = true
+        case .myFiles: showMyFiles = true
         }
     }
 }

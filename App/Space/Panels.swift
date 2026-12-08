@@ -50,8 +50,11 @@ struct LauncherSite: Codable, Equatable {
     static let iphoneApps = "pocketxr:iphoneapps"
 
     static let defaults: [LauncherSite] = [
-        LauncherSite(name: "PC VR", url: LauncherSite.pcVr, symbol: "gamecontroller.fill"),
+        // A Mac's or PC's screen first: the only real windows of other apps iOS lets the glasses have.
         LauncherSite(name: "PC screen", url: LauncherSite.pcScreen, symbol: "desktopcomputer"),
+        LauncherSite(name: "PC VR", url: LauncherSite.pcVr, symbol: "gamecontroller.fill"),
+        // The phone's own videos, photos, music and PDFs (MyFiles).
+        LauncherSite(name: "My files", url: MyFiles.url, symbol: "folder.fill"),
         LauncherSite(name: "Google", url: "https://www.google.com", symbol: "magnifyingglass"),
         LauncherSite(name: "YouTube", url: "https://m.youtube.com", symbol: "play.rectangle.fill"),
         LauncherSite(name: "Gmail", url: "https://mail.google.com", symbol: "envelope.fill"),
@@ -67,14 +70,22 @@ enum IPhoneAppsPage {
     static let url = "pocketxr:iphoneapps"
 
     /// The lines, shared with the phone's IPhoneAppsView so both say the same.
-    static let lines = [
-        "iOS does not let any app show other apps inside it. So iPhone apps cannot be windows here.",
-        "Open an app on the phone and the glasses show it as a plain mirror of the phone's screen.",
-        "Come back to Pocket XR and your Space comes back.",
-        "Websites open as windows. YouTube, Gmail and Netflix all work in the browser: open them from Apps.",
-    ]
+    @MainActor static var lines: [String] {
+        var l = [
+            "iOS does not let any app show other apps inside it. So iPhone apps cannot be windows here.",
+            "Open an app on the phone and the glasses show it as a plain mirror of the phone's screen.",
+            "Come back to Pocket XR and your Space comes back.",
+            "Websites open as windows. YouTube, Gmail and Netflix all work in the browser: open them from Apps.",
+            "Your own videos, photos and PDFs open in My files. Add them from the phone's menu.",
+            "A Mac or PC screen gives you real apps in a window: PC screen in Apps.",
+        ]
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            l.append("On an iPad that supports it, Stage Manager can put your iPad apps on the glasses as flat windows. Leave Pocket XR, then turn on Stage Manager in Control Center.")
+        }
+        return l
+    }
 
-    static func html() -> String {
+    @MainActor static func html() -> String {
         func esc(_ s: String) -> String {
             s.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;").replacingOccurrences(of: ">", with: "&gt;")
         }

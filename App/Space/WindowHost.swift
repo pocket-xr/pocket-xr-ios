@@ -138,8 +138,15 @@ extension UIView {
 final class WebContent: NSObject, SpaceContent, WKNavigationDelegate, WKUIDelegate {
     let web: WKWebView
     var view: UIView { web }
-    var title: String { web.title?.isEmpty == false ? web.title! : (web.url?.host ?? "Web") }
+    var title: String {
+        if web.title?.isEmpty == false { return web.title! }
+        // A video, photo or PDF from My files: its file name.
+        if let u = web.url, u.isFileURL { return u.lastPathComponent }
+        return web.url?.host ?? "Web"
+    }
     var onChange: (() -> Void)?
+    /// My files opens a video or photo by changing the address's # part, which calls no navigation delegate method.
+    private var urlWatch: NSKeyValueObservation?
 
     init(url: String, desktop: Bool) {
         let config = WKWebViewConfiguration()
@@ -153,6 +160,9 @@ final class WebContent: NSObject, SpaceContent, WKNavigationDelegate, WKUIDelega
         self.desktop = desktop
         web.navigationDelegate = self
         web.uiDelegate = self
+        urlWatch = web.observe(\.url, options: [.new]) { [weak self] _, _ in
+            DispatchQueue.main.async { self?.onChange?() }
+        }
         web.isOpaque = false
         web.backgroundColor = .black
         web.scrollView.contentInsetAdjustmentBehavior = .never
@@ -167,6 +177,16 @@ final class WebContent: NSObject, SpaceContent, WKNavigationDelegate, WKUIDelega
             web.loadHTMLString(TestPage.html, baseURL: nil)
         } else if url == IPhoneAppsPage.url {
             web.loadHTMLString(IPhoneAppsPage.html(), baseURL: nil)
+        } else if url == MyFiles.url || MyFiles.isPage(url) {
+            // Written afresh each time, so it lists what is there now; a video or photo that was open stays open.
+            if let page = MyFilesStore.writePage(fragment: URLComponents(string: url)?.percentEncodedFragment) {
+                web.loadFileURL(page, allowingReadAccessTo: MyFilesStore.home)
+            }
+        } else if url.hasPrefix("file:") {
+            // A PDF from My files, saved with the Space; the app's folder moves when it is updated.
+            if let moved = MyFiles.relinked(url, home: MyFilesStore.home.path), let u = URL(string: moved) {
+                web.loadFileURL(u, allowingReadAccessTo: MyFilesStore.home)
+            }
         } else if let u = URL(string: url) {
             web.load(URLRequest(url: u))
         }
@@ -197,6 +217,13 @@ final class WebContent: NSObject, SpaceContent, WKNavigationDelegate, WKUIDelega
     func click(at p: CGPoint) { js("window.__pxr && __pxr.click(\(Double(p.x)), \(Double(p.y)))") }
     func hover(at p: CGPoint) { js("window.__pxr && __pxr.hover(\(Double(p.x)), \(Double(p.y)))") }
     func scroll(at p: CGPoint, dx: CGFloat, dy: CGFloat) {
+        // A PDF is drawn by WebKit itself, with no page to run the script in: scroll the view.
+        if web.url?.pathExtension.lowercased() == "pdf" {
+            let sv = web.scrollView
+            let maxX = max(0, sv.contentSize.width - sv.bounds.width), maxY = max(0, sv.contentSize.height - sv.bounds.height)
+            sv.contentOffset = CGPoint(x: min(maxX, max(0, sv.contentOffset.x + dx)), y: min(maxY, max(0, sv.contentOffset.y + dy)))
+            return
+        }
         js("window.__pxr && __pxr.scroll(\(Double(p.x)), \(Double(p.y)), \(Double(dx)), \(Double(dy)))")
     }
     func type(_ text: String) {
@@ -205,7 +232,9 @@ final class WebContent: NSObject, SpaceContent, WKNavigationDelegate, WKUIDelega
     }
     func key(_ name: String) { js("window.__pxr && __pxr.key('\(name)')") }
     func goBack() { if web.canGoBack { web.goBack() } }
-    func reload() { web.reload() }
+    func reload() {
+        if let u = web.url?.absoluteString, MyFiles.isPage(u) { load(u) } else { web.reload() }
+    }
 
     // A link that opens a new window opens in this one.
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for navigationAction: WKNavigationAction,

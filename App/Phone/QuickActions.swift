@@ -47,6 +47,7 @@ struct QuickActions: View {
                     _ = space.openControlCenter()
                     close()
                 }
+                QuickTile(symbol: "folder.fill", title: L("My files")) { openSheet(.myFiles) }
                 QuickTile(symbol: "apps.iphone", title: L("iPhone apps")) { openSheet(.iphoneApps) }
                 QuickTile(symbol: "eyeglasses", title: L("Glasses setup check")) { openSheet(.check) }
                 QuickTile(symbol: "slider.horizontal.3", title: L("Settings")) { openSheet(.settings) }
