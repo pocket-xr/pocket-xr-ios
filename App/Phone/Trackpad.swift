@@ -7,7 +7,7 @@ import UIKit.UIGestureRecognizerSubclass
 
 /// The phone as a trackpad: one finger moves the pointer, a tap clicks, two fingers scroll, a pinch resizes the
 /// focused window, three-finger swipes go between windows (left, right), open the launcher (up) and the Control
-/// Center (down). A press that starts on a window's bar drags the window.
+/// Center (down). A press that starts on a window's Move pill drags the window; a click on the pill picks it up.
 final class TrackpadView: UIView, UIGestureRecognizerDelegate {
     private var lastOne = CGPoint.zero
     private var lastTwo = CGPoint.zero
@@ -197,9 +197,12 @@ final class TrackpadView: UIView, UIGestureRecognizerDelegate {
         switch g.state {
         case .began:
             lastScale = g.scale
+            SpaceController.shared.pinching = true
         case .changed:
             SpaceController.shared.pinch(scaleChange: Double(g.scale / max(lastScale, 0.01)))
             lastScale = g.scale
+        case .ended, .cancelled, .failed:
+            SpaceController.shared.pinching = false
         default: break
         }
     }

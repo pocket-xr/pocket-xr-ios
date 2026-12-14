@@ -67,7 +67,7 @@ trackpad does and reads every result back from the pages and the Space itself. S
 | Arrange keeps web windows apart and moves the launcher aside | **Passes** |
 | Lock screens stops a move | **Passes** |
 | Control Center: Lock screens switch, a shape (9:16) for the last web window | **Passes**: locked, and the window's content became 9:16 with its view resized to match |
-| Window keys on a window's bar: Close | **Passes** |
+| Window controls floating round each window, as on Android (Move pill, Back, Reload, Reset and Close above; Immersive, Wide view and Fit video under a web window): a click on the Move pill picks the window up, a finger carries it, two fingers push it, a pinch resizes it, a tap drops it; then Close | **Passes** in the Simulator self-test (driven through the controller, not real touches); layout in Checks/WindowControlChecks.swift. **Not seen** on glasses. |
 | Side by side when the display is 3840x1080 (glasses in 3D): the one eye's picture in both halves | **Passes** in the Simulator (forced on): both halves show the same live windows |
 | Trackpad gestures, Spatial Mouse, a hardware mouse and keyboard, the other window keys, Smooth Follow, saved layouts in the Control Center | Written; **not driven** by the self-test. Need a person (Simulator or device). |
 | On the glasses | **Untested**: needs a USB-C iPhone or iPad. |

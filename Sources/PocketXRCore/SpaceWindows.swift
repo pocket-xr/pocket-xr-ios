@@ -120,6 +120,16 @@ public struct SpaceHit: Equatable, Sendable {
     public var u: Double
     public var v: Double
     public var distance: Double
+    /// One of the window's own controls round it ([WindowControls]); u and v are then outside 0...1.
+    public var control: WindowControl?
+
+    public init(id: UUID, u: Double, v: Double, distance: Double, control: WindowControl? = nil) {
+        self.id = id
+        self.u = u
+        self.v = v
+        self.distance = distance
+        self.control = control
+    }
 }
 
 public struct SpaceWindows: Codable, Equatable, Sendable {
@@ -239,6 +249,14 @@ public struct SpaceWindows: Codable, Equatable, Sendable {
         guard !locked, let i = index(id) else { return }
         windows[i].yawDeg = SpaceAim.wrap(windows[i].yawDeg + dYawDeg)
         windows[i].pitchDeg = clampPitch(windows[i].pitchDeg + dPitchDeg)
+    }
+
+    /// A window's Reset (Android 0.5.17): back in front of the head at [headYawDeg], a little below the eyes, at its
+    /// own distance and size. Not while locked.
+    public mutating func reset(_ id: UUID, headYawDeg: Double) {
+        guard !locked, let i = index(id) else { return }
+        windows[i].yawDeg = SpaceAim.wrap(headYawDeg)
+        windows[i].pitchDeg = clampPitch(WindowControls.resetPitchDeg(distance: windows[i].distance))
     }
 
     /// Makes a window [dWidthDeg] wider (narrower when negative), keeping its middle. Not while locked.
@@ -374,6 +392,24 @@ public struct SpaceWindows: Codable, Equatable, Sendable {
             guard let h = PanelCurve.intersect(w.placement, direction: d), abs(h.x) <= 0.5, abs(h.y) <= 0.5 else { continue }
             if h.t < (best?.distance ?? .infinity) {
                 best = SpaceHit(id: w.id, u: h.x + 0.5, v: 0.5 - h.y, distance: h.t)
+            }
+        }
+        return best
+    }
+
+    /// As [hit], and also the window controls floating round each window ([WindowControls]): the Move pill and
+    /// buttons above it and the buttons under it. The nearest window or control along the pointer wins.
+    public func hitWithControls(_ aim: SpaceAim) -> SpaceHit? {
+        let d = aim.direction
+        var best: SpaceHit?
+        let gone = faded.union(hidden)
+        for w in windows where !gone.contains(w.id) {
+            guard let h = PanelCurve.intersect(w.placement, direction: d), h.t < (best?.distance ?? .infinity) else { continue }
+            let u = h.x + 0.5, v = 0.5 - h.y
+            if abs(h.x) <= 0.5, abs(h.y) <= 0.5 {
+                best = SpaceHit(id: w.id, u: u, v: v, distance: h.t)
+            } else if let c = WindowControls.at(WindowControls.layout(w), x: u * w.layoutWidth, y: v * w.layoutHeight) {
+                best = SpaceHit(id: w.id, u: u, v: v, distance: h.t, control: c)
             }
         }
         return best
