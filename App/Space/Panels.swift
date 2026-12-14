@@ -340,7 +340,7 @@ final class ControlCenterPanel: PanelContent {
         readabilitySwitch.isOn = c.readability
         followControl.selectedSegmentIndex = c.tracking.trackingMode == .smoothFollow ? 1 : 0
         if let w = c.focusedWeb {
-            let now = WindowShape.current(width: w.layoutWidth, height: w.layoutHeight - Double(WindowHost.barHeight))
+            let now = WindowShape.current(width: w.layoutWidth, height: w.layoutHeight)
             shapeTitle.text = String(format: L("This window: %@"), w.title) + (now.map { "  (\($0.rawValue))" } ?? "")
             shapeRow.isHidden = false
         } else {

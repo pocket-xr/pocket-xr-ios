@@ -16,6 +16,9 @@ final class SpaceController: ObservableObject {
 
     enum Mode: String {
         case none, move, resize, depth, moveAll
+        /// A window picked up by its Move pill (Android's held window): a finger carries it, two fingers up or down
+        /// push it away or pull it closer, a pinch resizes it, a tap drops it.
+        case hold
     }
 
     @Published private(set) var space = SpaceWindows()
@@ -47,6 +50,10 @@ final class SpaceController: ObservableObject {
     private var lookPitchDeg = 0.0
     private var hosts = [UUID: WindowHost]()
     private var dragging: UUID?
+    /// The window picked up by its Move pill (mode .hold).
+    private(set) var heldId: UUID?
+    /// A pinch is under way on the trackpad: a held window then only resizes, its two-finger drift does not push it.
+    var pinching = false
     private var lastHoverSent = 0.0
     private var pointerMoved = false
     private var saveTimer: Timer?
@@ -179,13 +186,27 @@ final class SpaceController: ObservableObject {
             lookPitchDeg = min(max(lookPitchDeg + over.pitchDeg, -60), 60)
         }
         stepImmersive(now: now)
-        hover = space.hit(pointer.aim)
+        hover = space.hitWithControls(pointer.aim)
         pointerDistance = hover?.distance ?? SpaceLayout.defaultDistance
-        if pointerMoved, let h = hover, now - lastHoverSent > 0.05, let host = hosts[h.id] {
-            let p = point(on: host, h)
-            if !host.onBar(p) { host.content.hover(at: p) }
+        if pointerMoved, let h = hover, h.control == nil, now - lastHoverSent > 0.05, let host = hosts[h.id] {
+            host.content.hover(at: point(on: host, h))
             lastHoverSent = now
             pointerMoved = false
+        }
+        stepControls(now: now)
+    }
+
+    /// The windows' floating controls: shown while the pointer is on a window, the one pointed at lit.
+    private func stepControls(now: Double) {
+        let hero = immersive.active ? immersive.heroId : nil
+        for w in space.windows {
+            guard let host = hosts[w.id] else { continue }
+            host.held = heldId == w.id
+            host.wideOn = w.desktop
+            host.fitOn = fitBefore[w.id] != nil
+            host.immersiveOn = hero == w.id
+            let pointed = hover?.id == w.id
+            host.step(now: now, pointed: pointed, hovered: pointed ? hover?.control : nil, heightDeg: w.heightDeg)
         }
     }
 
@@ -193,9 +214,9 @@ final class SpaceController: ObservableObject {
         CGPoint(x: h.u * host.bounds.width, y: h.v * host.bounds.height)
     }
 
-    /// Where on the content (not the window as a whole) the pointer is, for web input.
+    /// Where on the content the pointer is, for web input (nil when it is on a window's controls).
     private func contentPoint() -> (WindowHost, CGPoint)? {
-        guard let h = hover, let host = hosts[h.id] else { return nil }
+        guard let h = hover, h.control == nil, let host = hosts[h.id] else { return nil }
         return (host, point(on: host, h))
     }
 
@@ -222,16 +243,24 @@ final class SpaceController: ObservableObject {
             space.push(id, steps: -dy / 60 * speed)
         case .moveAll:
             space.moveAll(dYawDeg: -dx / SpacePointer.pointsPerDeg * speed, dPitchDeg: -dy / SpacePointer.pointsPerDeg * speed)
+        case .hold:
+            // The held window goes with the pointer, which stays on its Move pill.
+            let before = pointer.aim
+            pointer.drag(dx: dx, dy: dy, speed: speed)
+            if let id = heldId {
+                space.move(id, dYawDeg: SpaceAim.wrap(pointer.aim.yawDeg - before.yawDeg), dPitchDeg: pointer.aim.pitchDeg - before.pitchDeg)
+            }
         }
         changed()
     }
 
-    /// A one-finger press starts: on a window's bar it picks the window up to drag (unless locked). True when it did.
+    /// A one-finger press starts: on a window's Move pill it picks the window up to drag until the finger lifts
+    /// (unless locked). True when it did.
     @discardableResult
     func pressBegan() -> Bool {
-        guard mode == .none, !space.locked, let (host, p) = contentPoint(), host.onBar(p) else { return false }
-        dragging = host.id
-        space.focus(host.id)
+        guard mode == .none, !space.locked, let h = hover, h.control == .move, hosts[h.id] != nil else { return false }
+        dragging = h.id
+        space.focus(h.id)
         return true
     }
 
@@ -243,9 +272,13 @@ final class SpaceController: ObservableObject {
         dragging = nil
     }
 
-    /// A tap: focuses the window under the pointer and clicks there.
+    /// A tap: focuses the window under the pointer and clicks there, or presses the window control it is on.
     func click() {
         if mode != .none { setMode(.none); return }
+        if let h = hover, let c = h.control {
+            hosts[h.id]?.press(c)
+            return
+        }
         guard let (host, p) = contentPoint() else { return }
         space.focus(host.id)
         host.click(at: p)
@@ -262,14 +295,31 @@ final class SpaceController: ObservableObject {
             pointerMove(dx: dx, dy: dy)
             return
         }
-        guard let (host, p) = contentPoint(), !host.onBar(p) else { return }
+        if mode == .hold {
+            // Two fingers up push the held window away, down pull it closer (Android's held window).
+            guard !pinching, let id = heldId, abs(dy) > abs(dx), let before = space.window(id)?.distance else { return }
+            space.push(id, steps: dy / 120)
+            if let after = space.window(id)?.distance, after != before {
+                hosts[id]?.showGuide(L(after > before ? "FARTHER" : "CLOSER"), now: CACurrentMediaTime())
+            }
+            changed()
+            return
+        }
+        guard let (host, p) = contentPoint() else { return }
         host.content.scroll(at: p, dx: dx, dy: dy)
     }
 
-    /// Two-finger pinch: resizes the focused window (or every window in Adjust all).
+    /// Two-finger pinch: resizes the held or focused window (or every window in Adjust all).
     func pinch(scaleChange: Double) {
         let d = (scaleChange - 1) * 40
-        if mode == .moveAll { space.resizeAll(dWidthDeg: d) } else if let id = space.focused { space.resize(id, dWidthDeg: d) }
+        if mode == .moveAll {
+            space.resizeAll(dWidthDeg: d)
+        } else if let id = heldId ?? space.focused, let before = space.window(id)?.widthDeg {
+            space.resize(id, dWidthDeg: d)
+            if mode == .hold, let after = space.window(id)?.widthDeg, after != before {
+                hosts[id]?.showGuide(L(after > before ? "LARGER" : "SMALLER"), now: CACurrentMediaTime())
+            }
+        }
         changed()
     }
 
@@ -301,8 +351,37 @@ final class SpaceController: ObservableObject {
     }
 
     func setMode(_ m: Mode) {
+        let wasHolding = mode == .hold
         mode = mode == m ? .none : m
         if mode != .none && space.locked && mode != .moveAll { mode = .none }
+        if wasHolding && mode != .hold { drop() }
+    }
+
+    /// Picks a window up by its Move pill (Android 0.5.17's held window), unless the screens are locked.
+    func pickUp(_ id: UUID) {
+        guard space.window(id) != nil else { return }
+        if space.locked {
+            notice(L("Screens locked in place"))
+            return
+        }
+        if mode == .hold { drop() }
+        space.focus(id)
+        heldId = id
+        mode = .hold
+        AppLog.line("space: window \(space.window(id)?.title ?? "") picked up by its Move pill")
+        changed(save: false)
+    }
+
+    /// Lets the held window go, snapped beside a neighbour when it is close to one.
+    private func drop() {
+        guard let id = heldId else { return }
+        heldId = nil
+        if mode == .hold { mode = .none }
+        if space.window(id) != nil {
+            space.snap(id)
+            AppLog.line("space: window \(space.window(id)?.title ?? "") dropped")
+        }
+        changed()
     }
 
     /// The web window last focused, which the Control Center's This window row acts on.
@@ -311,7 +390,7 @@ final class SpaceController: ObservableObject {
     /// Gives the last focused web window one of the common shapes.
     func shapeFocused(_ shape: WindowShape) {
         guard let id = lastWeb, let w = space.window(id), case .web = w.kind else { return }
-        space.shape(id, shape, barHeight: Double(WindowHost.barHeight))
+        space.shape(id, shape, barHeight: 0)
         if let n = space.window(id), let host = hosts[id] {
             host.bounds = CGRect(x: 0, y: 0, width: n.layoutWidth, height: n.layoutHeight)
         }
@@ -331,7 +410,7 @@ final class SpaceController: ObservableObject {
         let on = wanted ?? (fitBefore[id] == nil)
         if on {
             if fitBefore[id] == nil { fitBefore[id] = (w.widthDeg, w.layoutWidth, w.layoutHeight) }
-            let l = VideoFit.layout(barHeight: Double(WindowHost.barHeight))
+            let l = VideoFit.layout(barHeight: 0)
             space.windows[i].widthDeg = VideoFit.widthKeepingHeight(w, aspect: l.width / l.height)
             space.windows[i].layoutWidth = l.width
             space.windows[i].layoutHeight = l.height
@@ -508,7 +587,7 @@ final class SpaceController: ObservableObject {
 
     func setLocked(_ on: Bool) {
         space.locked = on
-        if on { mode = .none }
+        if on { setMode(.none) }
         for (_, h) in hosts { h.locked = on }
         changed()
     }
@@ -559,7 +638,7 @@ final class SpaceController: ObservableObject {
     func openPcScreen() -> UUID? {
         guard let slot = space.freePcSlot() else { return nil }
         guard let w = space.open(.pcScreen(slot: slot), title: "PC screen \(slot + 1)", layoutWidth: SpaceWindows.pcWidth,
-                                 layoutHeight: SpaceWindows.pcHeight + Double(WindowHost.barHeight), widthDeg: newWidthDeg(44),
+                                 layoutHeight: SpaceWindows.pcHeight, widthDeg: newWidthDeg(44),
                                  distance: tracking.newWindowDistance, at: viewAim) else {
             notice(String(format: L("The Space holds %d windows. Close one, or allow more in Settings."), SpaceWindows.maxWindows))
             return nil
@@ -619,7 +698,7 @@ final class SpaceController: ObservableObject {
             changed(save: false)
             return w.id
         }
-        let layoutHeight = SpaceWindows.launcherHeight + Double(WindowHost.barHeight)
+        let layoutHeight = SpaceWindows.launcherHeight
         let (halfX, halfY) = view.halfFovDeg
         let widthDeg = SpaceLayout.launcherWidthDeg(viewWidthDeg: 2 * halfX, viewHeightDeg: 2 * halfY,
                                                     aspect: SpaceWindows.launcherWidth / layoutHeight)
@@ -644,7 +723,7 @@ final class SpaceController: ObservableObject {
         }
         let below = SpaceAim(yawDeg: viewAim.yawDeg, pitchDeg: viewAim.pitchDeg - 8)
         guard let w = space.open(.controlCenter, title: "Control Center", layoutWidth: SpaceWindows.controlWidth,
-                                 layoutHeight: SpaceWindows.controlHeight + Double(WindowHost.barHeight), widthDeg: 28, at: below) else { return nil }
+                                 layoutHeight: SpaceWindows.controlHeight, widthDeg: 28, at: below) else { return nil }
         makeHost(w)
         // 0.1.2: without head tracking the view turns to it (a new window can land beside the others, out of sight).
         bringFocusedIntoView()
@@ -653,6 +732,7 @@ final class SpaceController: ObservableObject {
     }
 
     func close(_ id: UUID) {
+        if heldId == id { heldId = nil; mode = .none }
         if immersive.heroId == id { immersive.exit(now: CACurrentMediaTime()) }
         fitBefore[id] = nil
         (hosts[id]?.content as? PcScreenContent)?.close()
@@ -747,7 +827,7 @@ final class SpaceController: ObservableObject {
             controlPanel = panel
             content = panel
         }
-        let host = WindowHost(id: w.id, size: size, content: content, showsBack: { if case .web = w.kind { return true } else { return false } }())
+        let host = WindowHost(id: w.id, size: size, content: content, controls: WindowControls.controls(for: w.kind))
         host.setTitle(w.title)
         host.locked = space.locked
         host.onAction = { [weak self] action in self?.windowKey(w.id, action) }
@@ -763,22 +843,27 @@ final class SpaceController: ObservableObject {
         changed()
     }
 
-    private func windowKey(_ id: UUID, _ action: String) {
-        space.focus(id)
+    /// A window's floating control pressed (Android's WindowControls).
+    private func windowKey(_ id: UUID, _ action: WindowControl) {
         guard let host = hosts[id] else { return }
+        if action != .move { space.focus(id) }
+        AppLog.line("space: window \(space.window(id)?.title ?? ""): \(action.rawValue)")
         switch action {
-        case "back": host.content.goBack()
-        case "reload": host.content.reload()
-        case "wide":
+        case .move: pickUp(id); return
+        case .back: host.content.goBack()
+        case .reload: host.content.reload()
+        case .reset:
+            if space.locked { notice(L("Screens locked in place")); return }
+            space.reset(id, headYawDeg: viewAim.yawDeg)
+            if !tracked { bringFocusedIntoView() }
+        case .wide:
             if let web = host.content as? WebContent, let i = space.index(id) {
                 space.windows[i].desktop.toggle()
                 web.setDesktop(space.windows[i].desktop)
             }
-        case "snap": space.snap(id)
-        case "fit": fitVideo(id)
-        case "immersive": toggleImmersive(id); return
-        case "close": close(id); return
-        default: break
+        case .fit: fitVideo(id)
+        case .immersive: toggleImmersive(id); return
+        case .close: close(id); return
         }
         changed()
     }
@@ -810,7 +895,7 @@ final class SpaceController: ObservableObject {
     func aim(at id: UUID, u: Double, v: Double) {
         guard let p = space.point(id, u: u, v: v) else { return }
         pointer.aim = SpaceAim.of(p)
-        hover = space.hit(pointer.aim)
+        hover = space.hitWithControls(pointer.aim)
     }
 
     // MARK: Saving

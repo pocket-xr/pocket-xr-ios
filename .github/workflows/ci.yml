@@ -169,6 +169,8 @@ jobs:
           jq -e '.lockedMoveBlocked and .arrangedWithoutOverlap' out/space.json
           jq -e '.keyboardStayedDown' out/space.json
           jq -e '.shapedToPhone and .controlCenterLocked and .closedByWindowKey and .sideBySideOn' out/space.json
+          jq '{pickedUpByPill, heldMoved, heldPushed, heldResized, droppedByTap}' out/space.json
+          jq -e '.pickedUpByPill and .heldMoved and .heldPushed and .heldResized and .droppedByTap' out/space.json
           jq '{steadyOnePicture, steadyHeadLocked, settingsWindowsBefore, settingsWindowsAfter, layoutsImported, recordFrames, recordSeconds}' out/space.json
           jq -e '.steadyOnePicture and .steadyHeadLocked' out/space.json
           jq -e '.settingsWindowsBefore > 0 and .settingsWindowsAfter == .settingsWindowsBefore and .layoutsImported > 0' out/space.json

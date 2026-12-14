@@ -17,16 +17,36 @@ protocol SpaceContent: AnyObject {
     func reload()
 }
 
-/// One window: its content on top and a bar of window keys below (Back, Reload, Wide view, Snap, Close).
+/// One window, as on Android since 0.5.20: its content edge to edge with rounded corners and no bar, and its controls
+/// floating apart from it ([WindowControls]). Above it: Back, the Move pill, Reload, Reset and Close. Under it:
+/// Immersive, Wide view and Fit video. They show while the pointer is on the window and fade 1.8 s after it leaves;
+/// a button lights while pointed at. The controls are views outside the window's bounds, so the window's 3D
+/// transform carries them with it.
 final class WindowHost: UIView {
-    static let barHeight: CGFloat = 56
-
     let id: UUID
     let content: SpaceContent
-    private let bar = UIStackView()
-    private let titleLabel = UILabel()
-    private let lockBadge = UIImageView(image: UIImage(systemName: "lock.fill"))
-    var onAction: ((String) -> Void)?
+    /// The controls this window has (its kind's, [WindowControls.controls]).
+    let controls: [WindowControl]
+    var onAction: ((WindowControl) -> Void)?
+
+    private let body = UIView()
+    private let chrome = UIView()
+    private var capsuleViews = [UIView]()
+    private var lights = [WindowControl: UIView]()
+    private var glyphs = [WindowControl: UIImageView]()
+    private var hot = [WindowControl: CGFloat]()
+    private let pill = UIView()
+    private let grip = UIView()
+    private let pillLock = UIImageView(image: UIImage(systemName: "lock.fill"))
+    private let guide = PaddedLabel()
+    private var laidOut: WindowControls.Layout?
+    private var heightDeg = 0.0
+    private var laidSize = CGSize.zero
+    private var lastPointed: Double?
+    private var lastStep: Double?
+    private var guideUntil = 0.0
+    private var pillHot: CGFloat = 0
+    private var gripBright = false
 
     var isActiveWindow = false {
         didSet {
@@ -35,86 +55,216 @@ final class WindowHost: UIView {
         }
     }
 
-    var locked = false {
-        didSet { lockBadge.isHidden = !locked }
+    /// Picked up by its Move pill and carried with the trackpad.
+    var held = false {
+        didSet {
+            guard held != oldValue else { return }
+            updateRim()
+        }
     }
 
-    init(id: UUID, size: CGSize, content: SpaceContent, showsBack: Bool) {
+    var locked = false {
+        didSet {
+            pillLock.isHidden = !locked
+            grip.isHidden = locked
+        }
+    }
+
+    /// Wide view, Fit video and Immersive shown filled while on.
+    var wideOn = false { didSet { if wideOn != oldValue { setGlyph(.wide) } } }
+    var fitOn = false { didSet { if fitOn != oldValue { setGlyph(.fit) } } }
+    var immersiveOn = false { didSet { if immersiveOn != oldValue { setGlyph(.immersive) } } }
+
+    init(id: UUID, size: CGSize, content: SpaceContent, controls: [WindowControl]) {
         self.id = id
         self.content = content
+        self.controls = controls
         super.init(frame: CGRect(origin: .zero, size: size))
-        backgroundColor = UIColor(red: 0.08, green: 0.09, blue: 0.11, alpha: 1)
-        layer.cornerRadius = 22
-        layer.masksToBounds = true
-        layer.borderWidth = 3
+        backgroundColor = .clear
         layer.allowsEdgeAntialiasing = true
+        body.frame = bounds
+        body.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        body.backgroundColor = UIColor(red: 0.08, green: 0.09, blue: 0.11, alpha: 1)
+        body.layer.cornerRadius = 22
+        body.layer.cornerCurve = .continuous
+        body.layer.masksToBounds = true
+        body.layer.borderWidth = 3
+        body.layer.allowsEdgeAntialiasing = true
+        addSubview(body)
         let cv = content.view
-        cv.frame = CGRect(x: 0, y: 0, width: size.width, height: size.height - Self.barHeight)
+        cv.frame = body.bounds
         cv.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        addSubview(cv)
+        body.addSubview(cv)
 
-        bar.axis = .horizontal
-        bar.spacing = 10
-        bar.alignment = .center
-        bar.isLayoutMarginsRelativeArrangement = true
-        bar.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16)
-        bar.backgroundColor = UIColor(red: 0.10, green: 0.11, blue: 0.14, alpha: 1)
-        bar.frame = CGRect(x: 0, y: size.height - Self.barHeight, width: size.width, height: Self.barHeight)
-        bar.autoresizingMask = [.flexibleWidth, .flexibleTopMargin]
-        addSubview(bar)
-        if showsBack {
-            bar.addArrangedSubview(key("chevron.backward", "Back", "back"))
-            bar.addArrangedSubview(key("arrow.clockwise", "Reload", "reload"))
-            bar.addArrangedSubview(key("rectangle.expand.vertical", "Wide view", "wide"))
-            bar.addArrangedSubview(key("play.rectangle", "Fit video", "fit"))
+        chrome.isUserInteractionEnabled = false
+        chrome.alpha = 0
+        chrome.isHidden = true
+        addSubview(chrome)
+        for c in controls where c != .move {
+            let light = UIView()
+            light.backgroundColor = UIColor(c == .close ? Look.danger : Look.accent)
+            light.alpha = 0
+            lights[c] = light
+            let g = UIImageView()
+            g.contentMode = .scaleAspectFit
+            g.tintColor = UIColor(Look.ink)
+            glyphs[c] = g
+            setGlyph(c)
         }
-        titleLabel.textColor = UIColor.white.withAlphaComponent(0.64)
-        titleLabel.font = .systemFont(ofSize: 20, weight: .medium)
-        titleLabel.lineBreakMode = .byTruncatingTail
-        titleLabel.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        titleLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        bar.addArrangedSubview(titleLabel)
-        lockBadge.tintColor = UIColor.white.withAlphaComponent(0.64)
-        lockBadge.isHidden = true
-        bar.addArrangedSubview(lockBadge)
-        bar.addArrangedSubview(key("square.split.2x1", "Snap", "snap"))
-        bar.addArrangedSubview(key("film", "Immersive", "immersive"))
-        bar.addArrangedSubview(key("xmark", "Close", "close"))
+        if controls.contains(.move) {
+            pill.layer.borderWidth = 2
+            pill.layer.borderColor = UIColor(Look.rim).cgColor
+            pill.backgroundColor = UIColor(Look.glass)
+            grip.backgroundColor = UIColor(Look.ink2)
+            pill.addSubview(grip)
+            pillLock.contentMode = .scaleAspectFit
+            pillLock.tintColor = UIColor(Look.ink2)
+            pillLock.isHidden = true
+            pill.addSubview(pillLock)
+        }
+        guide.textAlignment = .center
+        guide.textColor = UIColor(Look.ink)
+        guide.backgroundColor = UIColor(Look.glass)
+        guide.layer.masksToBounds = true
+        guide.isHidden = true
         updateRim()
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }
 
-    func setTitle(_ t: String) { titleLabel.text = t }
+    /// Kept for the title the window had on its old bar; the floating controls show none, as on Android.
+    func setTitle(_ t: String) { accessibilityLabel = t }
 
-    private func key(_ symbol: String, _ label: String, _ action: String) -> UIButton {
-        var config = UIButton.Configuration.plain()
-        config.image = UIImage(systemName: symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: 20, weight: .semibold))
-        config.baseForegroundColor = UIColor.white.withAlphaComponent(0.85)
-        config.contentInsets = NSDirectionalEdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 12)
-        let b = UIButton(configuration: config, primaryAction: UIAction { [weak self] _ in self?.onAction?(action) })
-        b.accessibilityLabel = label
-        return b
+    private func setGlyph(_ c: WindowControl) {
+        let name: String
+        switch c {
+        case .back: name = "chevron.backward"
+        case .reload: name = "arrow.clockwise"
+        case .reset: name = "scope"
+        case .close: name = "xmark"
+        case .immersive: name = immersiveOn ? "film.fill" : "film"
+        case .wide: name = wideOn ? "rectangle.inset.filled" : "rectangle"
+        case .fit: name = fitOn ? "play.rectangle.fill" : "play.rectangle"
+        case .move: return
+        }
+        glyphs[c]?.image = UIImage(systemName: name, withConfiguration: UIImage.SymbolConfiguration(pointSize: 64, weight: .semibold))
     }
 
     private func updateRim() {
-        layer.borderColor = isActiveWindow
-            ? UIColor(red: 0.35, green: 0.58, blue: 1, alpha: 0.95).cgColor
+        body.layer.borderColor = held ? UIColor(Look.held).cgColor
+            : isActiveWindow ? UIColor(red: 0.35, green: 0.58, blue: 1, alpha: 0.95).cgColor
             : UIColor.white.withAlphaComponent(0.14).cgColor
     }
 
-    /// Whether a point (in this view's points) is on the bar of window keys.
-    func onBar(_ p: CGPoint) -> Bool { p.y >= bounds.height - Self.barHeight }
+    /// The controls' places for the window's size now ([heightDeg]: how tall it looks, which sets their size).
+    func controlLayout(heightDeg: Double) -> WindowControls.Layout {
+        WindowControls.layout(width: Double(bounds.width), height: Double(bounds.height), heightDeg: heightDeg, controls: controls)
+    }
 
-    /// A click at [p]: a window key on the bar, else the content.
-    func click(at p: CGPoint) {
-        if onBar(p) {
-            let q = convert(p, to: bar)
-            if let hit = bar.hitTest(q, with: nil), let c = hit as? UIControl ?? hit.superviewControl {
-                if let b = c as? UIButton { b.sendActions(for: .primaryActionTriggered) } else { c.sendActions(for: .touchUpInside) }
-            }
-            return
+    private func rect(_ b: WindowControls.Box) -> CGRect { CGRect(x: b.x0, y: b.y0, width: b.width, height: b.height) }
+
+    private func apply(_ l: WindowControls.Layout) {
+        laidOut = l
+        for v in capsuleViews { v.removeFromSuperview() }
+        capsuleViews = l.capsules.map { cap in
+            let v = UIView(frame: rect(cap.box))
+            v.backgroundColor = UIColor(Look.glass)
+            v.layer.cornerRadius = cap.radius
+            v.layer.borderWidth = 2
+            v.layer.borderColor = UIColor(Look.rim).cgColor
+            chrome.insertSubview(v, at: 0)
+            return v
         }
+        let h = CGFloat(l.height)
+        for p in l.places {
+            let r = rect(p.box)
+            if p.control == .move {
+                pill.frame = r
+                pill.layer.cornerRadius = h / 2
+                if pill.superview == nil { chrome.addSubview(pill) }
+                grip.frame = CGRect(x: r.width * 0.3, y: r.height * 0.41, width: r.width * 0.4, height: r.height * 0.18)
+                grip.layer.cornerRadius = grip.bounds.height / 2
+                pillLock.frame = CGRect(x: r.width / 2 - h * 0.25, y: h * 0.25, width: h * 0.5, height: h * 0.5)
+                continue
+            }
+            if let light = lights[p.control] {
+                light.frame = r
+                light.layer.cornerRadius = h / 2
+                if light.superview == nil { chrome.addSubview(light) }
+            }
+            if let g = glyphs[p.control] {
+                g.frame = r.insetBy(dx: h * 0.25, dy: h * 0.25)
+                if g.superview == nil { chrome.addSubview(g) }
+            }
+        }
+        guide.font = .systemFont(ofSize: h * 0.55, weight: .bold)
+        guide.inset = UIEdgeInsets(top: h * 0.15, left: h * 0.5, bottom: h * 0.15, right: h * 0.5)
+        guide.layer.cornerRadius = h * 0.4
+        if guide.superview == nil { addSubview(guide) }
+    }
+
+    /// Once a frame: where the pointer is ([pointed]: on this window or its controls; [hovered]: which control), and
+    /// how tall the window looks. Fades the controls (Android's BarFade) and eases each button's light.
+    func step(now: Double, pointed: Bool, hovered: WindowControl?, heightDeg: Double) {
+        if laidOut == nil || abs(heightDeg - self.heightDeg) > 0.05 || bounds.size != laidSize {
+            self.heightDeg = heightDeg
+            laidSize = bounds.size
+            let l = controlLayout(heightDeg: heightDeg)
+            if l != laidOut { apply(l) }
+        }
+        if pointed || held { lastPointed = now }
+        let a = held ? 1 : WindowControls.alpha(sinceS: lastPointed.map { now - $0 })
+        if abs(CGFloat(a) - chrome.alpha) > 0.001 { chrome.alpha = CGFloat(a) }
+        chrome.isHidden = a < 0.01
+        let dt = min(max(now - (lastStep ?? now), 0), 0.1)
+        lastStep = now
+        // Lights ease in and out over about Look.quick (0.12 s).
+        let k = CGFloat(1 - exp(-dt / 0.05))
+        for c in controls {
+            let target: CGFloat = (c == hovered || (c == .move && held)) ? 1 : 0
+            let v = (hot[c] ?? 0) + (target - (hot[c] ?? 0)) * k
+            hot[c] = abs(v - target) < 0.01 ? target : v
+        }
+        for (c, light) in lights {
+            let v = (hot[c] ?? 0) * 0.85
+            if light.alpha != v { light.alpha = v }
+        }
+        // The Move pill: glass turning the accent while pointed at or held; its grip brighter on the focused window.
+        let m = hot[.move] ?? 0
+        if m != pillHot {
+            pillHot = m
+            let glass = Look.glass, accent = Look.accent, t = Double(m)
+            pill.backgroundColor = UIColor(red: CGFloat(glass.r + (accent.r - glass.r) * t), green: CGFloat(glass.g + (accent.g - glass.g) * t),
+                                           blue: CGFloat(glass.b + (accent.b - glass.b) * t), alpha: CGFloat(glass.a + (1 - glass.a) * t))
+            pill.layer.borderColor = UIColor(Look.rim.alpha(Look.rim.a * (1 - t))).cgColor
+        }
+        let bright = isActiveWindow || m > 0.5
+        if bright != gripBright {
+            gripBright = bright
+            grip.backgroundColor = UIColor(bright ? Look.ink : Look.ink2)
+        }
+        if !guide.isHidden, now > guideUntil { guide.isHidden = true }
+    }
+
+    /// A short word under the held window (Android's hold guide): LARGER, SMALLER, FARTHER, CLOSER.
+    func showGuide(_ text: String, now: Double) {
+        guard let l = laidOut else { return }
+        guide.text = text
+        let fit = guide.sizeThatFits(CGSize(width: bounds.width, height: CGFloat(l.height) * 2))
+        let below = bounds.height + CGFloat(l.gap) * 2 + CGFloat(l.height) * (controls.contains(where: { $0.isBelow }) ? 1 : 0)
+        guide.frame = CGRect(x: bounds.midX - fit.width / 2, y: below, width: fit.width, height: fit.height)
+        guide.isHidden = false
+        guideUntil = now + 0.5
+    }
+
+    /// A click on one of the controls.
+    func press(_ c: WindowControl) {
+        guard controls.contains(c) else { return }
+        onAction?(c)
+    }
+
+    /// A click at [p] in the window's points: the content (the controls come as their own hits).
+    func click(at p: CGPoint) {
         content.click(at: p)
     }
 }

@@ -21,6 +21,12 @@ enum SpaceSelfTest {
         var shapedToPhone = false
         var controlCenterLocked = false
         var closedByWindowKey = false
+        /// The Move pill: a click picks the window up; carried, pushed, resized, then dropped by a tap.
+        var pickedUpByPill = false
+        var heldMoved = false
+        var heldPushed = false
+        var heldResized = false
+        var droppedByTap = false
         var sideBySideOn = false
         /// A PC screen against the stand-in computer CI runs (-PXRPcAddress), when there is one.
         var pc: PcScreenReport?
@@ -186,7 +192,7 @@ enum SpaceSelfTest {
                 // the Control Center keeps the last web window as "This window".
                 c.click()
                 if let w = c.space.window(a) {
-                    r.shapedToPhone = WindowShape.current(width: w.layoutWidth, height: w.layoutHeight - Double(WindowHost.barHeight)) == .phone
+                    r.shapedToPhone = WindowShape.current(width: w.layoutWidth, height: w.layoutHeight) == .phone
                         && c.host(a)?.bounds.width == CGFloat(w.layoutWidth)
                 }
                 if !r.shapedToPhone { r.errors.append("shape did not reach the window") }
@@ -197,17 +203,40 @@ enum SpaceSelfTest {
             r.errors.append("no Control Center")
         }
 
-        // A window key: Close on the second test page's bar.
-        if let host = c.host(b) {
+        // The window controls floating round the second test page (Android's WindowControls): a click on the Move
+        // pill picks it up; a finger carries it, two fingers up push it away, a pinch resizes it, a tap drops it.
+        // Then Close above it.
+        if c.host(b) != nil {
             c.makeRoomForTest(b)
-            let closeX = host.bounds.width - 40, barY = host.bounds.height - WindowHost.barHeight / 2
-            c.aim(at: b, u: Double(closeX / host.bounds.width), v: Double(barY / host.bounds.height))
-            if c.hover?.id != b {
-                let other = c.hover.flatMap { h in c.space.window(h.id) }.map { "\($0.kind)" } ?? "nothing"
-                r.errors.append("pointer not on the second page's bar but on \(other)")
+            func aimAt(_ control: WindowControl) -> Bool {
+                guard let w = c.space.window(b), let box = WindowControls.layout(w).box(control) else { return false }
+                c.aim(at: b, u: box.midX / w.layoutWidth, v: box.midY / w.layoutHeight)
+                return c.hover?.id == b && c.hover?.control == control
             }
-            c.click()
-            r.closedByWindowKey = c.space.window(b) == nil
+            if aimAt(.move) {
+                c.click()
+                r.pickedUpByPill = c.mode == .hold && c.heldId == b
+                if let w0 = c.space.window(b) {
+                    c.pointerMove(dx: 140, dy: 0)
+                    let w1 = c.space.window(b)!
+                    r.heldMoved = abs(SpaceAim.wrap(w1.yawDeg - w0.yawDeg)) > 3
+                    c.scroll(dx: 0, dy: 240)
+                    r.heldPushed = (c.space.window(b)?.distance ?? 0) > w1.distance
+                    c.pinch(scaleChange: 1.25)
+                    r.heldResized = (c.space.window(b)?.widthDeg ?? 0) > w1.widthDeg
+                }
+                c.click()
+                r.droppedByTap = c.mode == .none && c.heldId == nil
+            } else {
+                r.errors.append("pointer not on the second page's Move pill but on \(String(describing: c.hover?.control))")
+            }
+            c.makeRoomForTest(b)
+            if aimAt(.close) {
+                c.click()
+                r.closedByWindowKey = c.space.window(b) == nil
+            } else {
+                r.errors.append("pointer not on the second page's Close but on \(String(describing: c.hover?.control))")
+            }
         }
 
         // PC VR: ALVR's client core starts and stops inside the app (no PC here: SteamVR is not on the runner).
@@ -256,7 +285,7 @@ enum SpaceSelfTest {
                 }
                 r.pc2 = pc2?.report()
                 // A click in the picture's middle goes to the computer as a mouse move and click.
-                pc.click(at: CGPoint(x: host.bounds.midX, y: (host.bounds.height - WindowHost.barHeight) / 2))
+                pc.click(at: CGPoint(x: host.bounds.midX, y: host.bounds.midY))
                 await wait(1)
                 r.pc = pc.report()
                 AppLog.line("demo: PC screen \(r.pc!.state), \(r.pc!.framesShown) frames shown of \(r.pc!.framesIn), sound \(r.pc!.audioDecoded)/\(r.pc!.audioPackets)")
@@ -304,6 +333,11 @@ enum SpaceSelfTest {
         c.view.forceSideBySide = !UserDefaults.standard.bool(forKey: "PXRNoSideBySide")
         c.view.layoutIfNeeded()
         r.sideBySideOn = c.view.sideBySide
+        // The pointer left on a web window, so the screenshot shows its floating controls.
+        if let web = c.space.windows.first(where: { if case .web = $0.kind { return true } else { return false } }) {
+            c.focusForTest(web.id)
+            c.aim(at: web.id, u: 0.5, v: 0.12)
+        }
 
         r.done = true
         AppLog.line("demo: done, \(r.errors.isEmpty ? "no errors" : r.errors.joined(separator: "; "))")

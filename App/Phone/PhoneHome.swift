@@ -263,6 +263,7 @@ struct PhoneHome: View {
         case .resize: return L("Drag to resize the window. Tap to finish.")
         case .depth: return L("Drag up to push the window back, down to pull it closer. Tap to finish.")
         case .moveAll: return L("Drag to move every window, pinch to resize them all. Tap to finish.")
+        case .hold: return L("Window held: move a finger to carry it, two fingers up or down to push or pull, spread or pinch to resize. Tap to drop it.")
         case .none: return ""
         }
     }

@@ -33,6 +33,10 @@ public enum Look {
     public static let rim = LookColor(1, 1, 1, 0.14)
     public static let rimFocus = LookColor(1, 1, 1, 0.32)
     public static let glassHover = LookColor(hex: 0x2A3142, alpha: 0.94)
+    /// The glass behind a window's floating controls (Android's GLASS).
+    public static let glass = LookColor(hex: 0x141820, alpha: 0.90)
+    /// Closing: a window's Close lights in it.
+    public static let danger = LookColor(hex: 0xE5484D)
     // Glass in the pictures: a gradient top to bottom, raised glass, neutral controls, a media fill.
     public static let glassTop = LookColor(hex: 0x242A39)
     public static let glassBottom = LookColor(hex: 0x181C26)
