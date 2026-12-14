@@ -205,6 +205,16 @@ Checked in CI and Simulator screenshots only. Not yet tried on a device.
 - The iPhone apps page also points to My files and PC screens, and on an iPad to Stage Manager.
 Checked in CI (PR #11, merged 0a44208; the Space self-test failed once on its button click and passed on a rerun of the same commit). Not tried on a device.
 
+## 0.2.4: window controls as on Android (13 Dec 2026)
+
+- A window is only its picture, with rounded corners and no bar. Its controls float apart from it, as on Android since
+  0.5.20: Back, the Move pill, Reload, Reset and Close above it, and Immersive, Wide view and Fit video under a web
+  window (Immersive under a PC screen). They show while the pointer is on the window and fade 1.8 s after.
+- A click on the Move pill picks the window up. A finger carries it, two fingers up or down push it away or pull it
+  closer, a pinch resizes it, and a tap drops it. Reset puts the window in front, a little below the eyes.
+Checked in CI (PR #13, merged 3371b11; its first run fell short on the fake glasses' sensor rate, 363 Hz on a busy
+runner, and a rerun of the same commit passed). Not tried on a device.
+
 ## Only a real device can prove
 
 - That a USB-C iPhone or iPad shows Pocket XR's own picture on the glasses (rather than mirroring), at what size
