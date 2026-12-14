@@ -37,7 +37,7 @@ This is the first test of the iPhone and iPad version. It has only run on Apple'
 real iPhone, iPad or glasses. Expect things to break. Your report tells us what iOS allows with your glasses.
 
 You need an iPhone 15 or later, or an iPad with USB-C, and XR glasses that plug into USB-C as a screen, such as XREAL
-or VITURE glasses.
+or VITURE glasses. VITURE glasses show a fixed screen on iPhone and iPad, with no head tracking.
 
 ## What to test (this build)
 
@@ -70,7 +70,7 @@ This beta asks community testers with glasses to tell us how their glasses behav
 
 ## Short tester instructions (for the Reddit post, a GitHub discussion or a reply)
 
-What you need. An iPhone 15 or later, or a USB-C iPad. XR glasses that work as a USB-C screen.
+What you need. An iPhone 15 or later, or a USB-C iPad. XR glasses that work as a USB-C screen. VITURE glasses show a fixed screen, with no head tracking.
 
 1. Install TestFlight from the App Store, then open the test link.
 2. Open Pocket XR, then plug in your glasses.

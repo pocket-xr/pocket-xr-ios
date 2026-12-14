@@ -215,6 +215,12 @@ Checked in CI (PR #11, merged 0a44208; the Space self-test failed once on its bu
 Checked in CI (PR #13, merged 3371b11; its first run fell short on the fake glasses' sensor rate, 363 Hz on a busy
 runner, and a rerun of the same commit passed). Not tried on a device.
 
+## Next: VITURE glasses as a fixed screen (14 Dec 2026)
+
+- VITURE's SDK team confirmed they have no iOS SDK and no plan for one, and they don't share the Bluetooth protocol of the XR
+  Charging Adapter Pro or Ultra. They agreed VITURE glasses should be a fixed screen on iOS, with no head tracking.
+- The glasses setup check has a new choice, Other VITURE glasses, that says so. The App Store and TestFlight texts say so too.
+
 ## Only a real device can prove
 
 - That a USB-C iPhone or iPad shows Pocket XR's own picture on the glasses (rather than mirroring), at what size

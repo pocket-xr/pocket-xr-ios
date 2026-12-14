@@ -231,6 +231,7 @@ struct SetupCheckView: View {
                         Text("XREAL One Pro+").tag("oneproplus")
                         Text("XREAL Air family").tag("air")
                         Text("VITURE Beast").tag("beast")
+                        Text("Other VITURE glasses").tag("viture")
                         Text("Other glasses").tag("other")
                     }
                     .listRowBackground(Theme.card)
@@ -275,6 +276,10 @@ struct SetupCheckView: View {
                     "The windows stay in front of you; drag the pointer to the edge of the view to look around."]
         case "beast":
             return ["iOS does not let apps read the Beast's motion sensor. Use the Beast's own 3DoF hold and turn on Steady mode in Pocket XR."]
+        case "viture":
+            // VITURE confirmed on 14 Dec 2026 that it has no iOS SDK and no way for apps to read head tracking on iOS.
+            return ["VITURE glasses show the Space as a fixed screen on iPhone and iPad, with no head tracking. iOS does not let apps read their motion sensor, and VITURE has no iOS kit for it.",
+                    "Drag the pointer to the edge of the view to look around. Head tracking for VITURE glasses works in Pocket XR on Android."]
         default:
             // 0.2.1: plainly, for a VITURE Pro on an iPad (7 Dec 2026).
             return ["Pocket XR shows the Space on any glasses that act as a screen.",

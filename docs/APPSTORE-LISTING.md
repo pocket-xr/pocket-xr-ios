@@ -48,6 +48,7 @@ Play SteamVR games from your Windows PC through the free Pocket XR PC helper, wi
 
 Works with XR glasses that connect to a USB-C iPhone or iPad as a screen, such as XREAL and VITURE glasses. Head
 tracking depends on the glasses and what iOS allows; the glasses setup check in the app shows what yours can do.
+VITURE glasses show a fixed screen on iOS, with no head tracking.
 
 Pocket XR is a community project, not made by or affiliated with XREAL or VITURE. Free and open source (GPL-3.0).
 
