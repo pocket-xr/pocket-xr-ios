@@ -30,7 +30,7 @@ func windowControlChecks() {
 
     // Sizes stay aimable: a small, far window's controls grow to 1.3 degrees; a big one's stop at 2.3 degrees.
     let small = WindowControls.layout(width: 1280, height: 800, heightDeg: 8, controls: WindowControl.allCases)
-    let perDeg = 800 / (2 * tan(8 * .pi / 360) * 180 / .pi)
+    let perDeg: Double = 800 / (2 * tan(8 * Double.pi / 360) * 180 / Double.pi)
     check(small.height > 0.07 * 800 && small.height / perDeg > 1.2, "a small window's controls kept big enough to aim at")
     let big = WindowControls.layout(width: 1280, height: 800, heightDeg: 70, controls: WindowControl.allCases)
     check(big.height < 0.07 * 800, "a big window's controls do not grow into bars")
