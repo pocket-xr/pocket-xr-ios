@@ -221,6 +221,8 @@ final class ControlCenterPanel: PanelContent {
     private let followControl = UISegmentedControl(items: [L("Stay in place"), L("Smooth Follow")])
     private let shapeRow = UIStackView()
     private let shapeTitle = UILabel()
+    /// Pin to dock (or Take off the dock) for the last focused web window.
+    private var pinButton: UIButton?
     private let status = UILabel()
     private let arrangeRow = UIStackView()
     private let presetRow = UIStackView()
@@ -261,6 +263,7 @@ final class ControlCenterPanel: PanelContent {
         let modes = UIStackView(arrangedSubviews: [
             pill("Steady mode", symbol: "rectangle.split.3x1") { controller.setSteady(!controller.steady) },
             pill("Record", symbol: "record.circle") { controller.setRecording(!controller.recording) },
+            pill("Desktop mode", symbol: "menubar.dock.rectangle") { controller.setDesktop(!controller.desktop) },
         ])
         modes.axis = .horizontal
         modes.spacing = 12
@@ -307,7 +310,16 @@ final class ControlCenterPanel: PanelContent {
 
         shapeTitle.font = .systemFont(ofSize: 22, weight: .semibold)
         shapeTitle.textColor = ink2
-        stack.addArrangedSubview(shapeTitle)
+        shapeTitle.lineBreakMode = .byTruncatingTail
+        let pin = pill("Pin to dock", symbol: "pin") { controller.togglePinFocused() }
+        pinButton = pin
+        let titleRow = UIStackView(arrangedSubviews: [shapeTitle, UIView(), pin])
+        titleRow.axis = .horizontal
+        titleRow.spacing = 12
+        titleRow.alignment = .center
+        shapeTitle.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        pin.setContentCompressionResistancePriority(.required, for: .horizontal)
+        stack.addArrangedSubview(titleRow)
         shapeRow.axis = .horizontal
         shapeRow.spacing = 10
         shapeRow.distribution = .fillEqually
@@ -343,7 +355,10 @@ final class ControlCenterPanel: PanelContent {
             let now = WindowShape.current(width: w.layoutWidth, height: w.layoutHeight)
             shapeTitle.text = String(format: L("This window: %@"), w.title) + (now.map { "  (\($0.rawValue))" } ?? "")
             shapeRow.isHidden = false
+            pinButton?.isHidden = false
+            pinButton?.configuration?.title = L(c.focusedWebPinned ? "Take off the dock" : "Pin to dock")
         } else {
+            pinButton?.isHidden = true
             shapeTitle.text = L("This window: click a web window first")
             shapeRow.isHidden = true
         }

@@ -17,7 +17,7 @@ concurrency:
 jobs:
   ios:
     runs-on: macos-26
-    timeout-minutes: 30
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
 
@@ -84,7 +84,9 @@ jobs:
           test -x .build/release/PocketXR && echo "HOST=$PWD/.build/release/PocketXR" >> "$GITHUB_ENV"
 
       - name: Run in the Simulator against fake glasses
-        timeout-minutes: 10
+        # 15, not 10: on a busy runner (17 Dec 2026) booting the Simulator took 3 minutes and installing the app 3 more,
+        # so the step ran out of time right after the self-test had finished.
+        timeout-minutes: 15
         run: |
           set -euo pipefail
           swift build -c release --product FakeGlasses
@@ -173,6 +175,8 @@ jobs:
           jq -e '.pickedUpByPill and .heldMoved and .heldPushed and .heldResized and .droppedByTap' out/space.json
           jq '{steadyOnePicture, steadyHeadLocked, settingsWindowsBefore, settingsWindowsAfter, layoutsImported, recordFrames, recordSeconds}' out/space.json
           jq -e '.steadyOnePicture and .steadyHeadLocked' out/space.json
+          jq '{desktopOnePicture, desktopHeadLocked, desktopWindowOnScreen, desktopClicked, dockFound, dockOpenedLauncher}' out/space.json
+          jq -e '.desktopOnePicture and .desktopHeadLocked and .desktopWindowOnScreen and .desktopClicked and .dockFound and .dockOpenedLauncher' out/space.json
           jq -e '.settingsWindowsBefore > 0 and .settingsWindowsAfter == .settingsWindowsBefore and .layoutsImported > 0' out/space.json
           test -s out/glasses-1920x1080.png
           test -s out/glasses-3840x1080.png

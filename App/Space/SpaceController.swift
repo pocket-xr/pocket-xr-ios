@@ -34,6 +34,20 @@ final class SpaceController: ObservableObject {
     /// One's Spatial Anchor with Ultrawide, or the glasses' own anchor). The app then draws head locked, one picture.
     @Published private(set) var steady = false
     @Published private(set) var recording = false
+    /// Desktop mode (17 Dec 2026): the Space drawn flat as a computer's desktop, with the dock, for a monitor, a TV,
+    /// AirPlay or glasses that hold the picture still. The head is held still and nothing turns the view.
+    @Published private(set) var desktop = false
+    /// The sites kept on the dock.
+    @Published private(set) var dockPins = SpaceController.loadDockPins()
+    /// The dock in the Space too, not only in Desktop mode (off unless chosen: on glasses it stays at the bottom of
+    /// the view, wherever you look).
+    @Published var dockInSpace = UserDefaults.standard.bool(forKey: SpaceController.dockInSpaceKey) {
+        didSet { UserDefaults.standard.set(dockInSpace, forKey: Self.dockInSpaceKey) }
+    }
+    /// The dock item under the pointer.
+    private(set) var dockHover: Int?
+    /// The dock is drawn: always in Desktop mode, in the Space when chosen.
+    var dockShown: Bool { desktop || dockInSpace }
     /// Where the Space is drawn: the glasses, or the phone's preview when no glasses are connected.
     @Published private(set) var onGlasses = false
     /// The phone explains iPhone apps (the launcher's iPhone apps tile): iOS shows no other app inside Pocket XR.
@@ -160,7 +174,7 @@ final class SpaceController: ObservableObject {
     // MARK: Each frame
 
     /// Head tracking is drawing the Space: the glasses' sensor stream is up and tracking is switched on.
-    var tracked: Bool { !steady && tracking.headTracking && Probe.shared.snapshot.link == .streaming }
+    var tracked: Bool { !steady && !desktop && tracking.headTracking && Probe.shared.snapshot.link == .streaming }
 
     /// The head for the wallpaper (Android 1.6.41): the recentre's tilt taken back off, so its horizon stays level with
     /// the room's however straight ahead was set.
@@ -170,8 +184,8 @@ final class SpaceController: ObservableObject {
     var viewAim: SpaceAim { SpaceAim.of(head.rotate(SIMD3(0, 0, -1))) }
 
     func tick(now: Double, period: Double, view: SpaceView) {
-        if steady {
-            // The glasses hold the canvas: the app draws head locked.
+        if steady || desktop {
+            // The glasses hold the canvas, or Desktop mode draws a flat desktop: the app draws head locked.
             head = .identity
         } else if tracked {
             head = Probe.shared.drawPose(now: now, framePeriod: period, options: TrackingOptions(tracking))
@@ -179,14 +193,21 @@ final class SpaceController: ObservableObject {
             head = Quat.aboutY(lookYawDeg * .pi / 180) * Quat.aboutX(lookPitchDeg * .pi / 180)
         }
         let (hx, hy) = view.halfFovDeg
-        let over = pointer.keep(inside: viewAim, halfWidthDeg: hx, halfHeightDeg: hy)
-        if !tracked, over.yawDeg != 0 || over.pitchDeg != 0 {
+        // Desktop mode: the pointer reaches the screen's edge (and the dock), and pushing past it turns nothing.
+        let edge = desktop ? SpacePointer.edgeDeg - 0.3 : 0
+        let over = pointer.keep(inside: viewAim, halfWidthDeg: hx + edge, halfHeightDeg: hy + edge)
+        if !tracked, !desktop, over.yawDeg != 0 || over.pitchDeg != 0 {
             // No head tracking: pushing the pointer past the edge looks that way.
             lookYawDeg = SpaceAim.wrap(lookYawDeg + over.yawDeg)
             lookPitchDeg = min(max(lookPitchDeg + over.pitchDeg, -60), 60)
         }
         stepImmersive(now: now)
-        hover = space.hitWithControls(pointer.aim)
+        dockHover = dockShown ? view.dockIndex(pointer.aim, head: head) : nil
+        if dockShown, view.onDock(pointer.aim, head: head) {
+            hover = nil
+        } else {
+            hover = desktop ? FlatDesktop.hit(space, pointer.aim) : space.hitWithControls(pointer.aim)
+        }
         pointerDistance = hover?.distance ?? SpaceLayout.defaultDistance
         if pointerMoved, let h = hover, h.control == nil, now - lastHoverSent > 0.05, let host = hosts[h.id] {
             host.content.hover(at: point(on: host, h))
@@ -275,6 +296,10 @@ final class SpaceController: ObservableObject {
     /// A tap: focuses the window under the pointer and clicks there, or presses the window control it is on.
     func click() {
         if mode != .none { setMode(.none); return }
+        if let i = dockHover {
+            dockPress(i)
+            return
+        }
         if let h = hover, let c = h.control {
             hosts[h.id]?.press(c)
             return
@@ -516,6 +541,7 @@ final class SpaceController: ObservableObject {
 
     func setSteady(_ on: Bool) {
         guard on != steady else { return }
+        if on, desktop { setDesktop(false) }
         steady = on
         view.steady = on
         GlassesControl.shared.setSteady(on)
@@ -540,6 +566,153 @@ final class SpaceController: ObservableObject {
             recording = false
         }
         changed(save: false)
+    }
+
+    // MARK: Desktop mode and the dock (17 Dec 2026)
+
+    /// Desktop mode on or off. On, the web windows and PC screens are tiled to fill the screen above the dock
+    /// ([tile] false when it comes back on at start, so the windows stay where they were left).
+    func setDesktop(_ on: Bool, tile: Bool = true) {
+        guard on != desktop else { return }
+        if on, steady { setSteady(false) }
+        desktop = on
+        view.flat = on
+        view.layoutIfNeeded()
+        lookYawDeg = 0
+        lookPitchDeg = 0
+        pointer = SpacePointer()
+        if on {
+            if tile { tileDesktop() } else { keepAllOnDesktop() }
+        }
+        let (hx, hy) = view.halfFovDeg
+        AppLog.line(String(format: "space: Desktop mode %@, %.1f by %.1f degrees on the screen", on ? "on" : "off", 2 * hx, 2 * hy))
+        changed()
+    }
+
+    /// The web windows and PC screens tiled over the desktop above the dock; the launcher and Control Center kept
+    /// on the screen.
+    private func tileDesktop() {
+        guard !space.locked else { keepAllOnDesktop(); return }
+        let (hx, hy) = view.halfFovDeg
+        let ids = space.windows.filter { w in
+            switch w.kind {
+            case .web, .pcScreen: return true
+            default: return false
+            }
+        }.map { $0.id }
+        let aspects = ids.compactMap { space.window($0)?.aspect }
+        let places = FlatDesktop.tile(aspects: aspects, viewWidthDeg: 2 * hx, viewHeightDeg: 2 * hy, bottomDeg: view.dockReserveDeg)
+        for (id, p) in zip(ids, places) {
+            guard let i = space.index(id) else { continue }
+            space.windows[i].yawDeg = p.yawDeg
+            space.windows[i].pitchDeg = p.pitchDeg
+            space.windows[i].widthDeg = p.widthDeg
+            space.windows[i].distance = SpaceLayout.defaultDistance
+        }
+        for w in space.windows where w.kind == .launcher || w.kind == .controlCenter { keepOnDesktop(w.id) }
+        AppLog.line("space: Desktop mode tiled \(ids.count) windows")
+        changed()
+    }
+
+    private func keepAllOnDesktop() {
+        for w in space.windows { keepOnDesktop(w.id) }
+    }
+
+    /// Moves a window (and shrinks it if need be) so it is wholly on the screen above the dock (Desktop mode).
+    private func keepOnDesktop(_ id: UUID) {
+        guard desktop, let i = space.index(id) else { return }
+        let (hx, hy) = view.halfFovDeg
+        FlatDesktop.keepInside(&space.windows[i], viewWidthDeg: 2 * hx, viewHeightDeg: 2 * hy, bottomDeg: view.dockReserveDeg)
+    }
+
+    /// What the dock shows, left to right.
+    func dockTiles() -> [DockTile] {
+        let launcherOpen = space.windows.contains { $0.kind == .launcher }
+        return Dock.items(pins: dockPins, windows: space.windows).map { item -> DockTile in
+            switch item {
+            case .apps:
+                return DockTile(item: item, symbol: "square.grid.2x2.fill", title: nil, focused: launcherOpen)
+            case .pin(let i):
+                return DockTile(item: item, symbol: dockPins[i].symbol, title: nil)
+            case .window(let id):
+                let w = space.window(id)
+                var symbol = "globe"
+                if case .pcScreen = w?.kind { symbol = "desktopcomputer" }
+                return DockTile(item: item, symbol: symbol, title: w?.title ?? "", focused: id == space.focused)
+            }
+        }
+    }
+
+    /// A press on dock item [i]: Apps opens the launcher, a pin opens its site (or brings forward a window on it),
+    /// an open window's button brings it to the front.
+    func dockPress(_ i: Int) {
+        let items = Dock.items(pins: dockPins, windows: space.windows)
+        guard items.indices.contains(i) else { return }
+        switch items[i] {
+        case .apps:
+            AppLog.line("space: dock: Apps")
+            openLauncher()
+        case .pin(let p):
+            let pin = dockPins[p]
+            AppLog.line("space: dock: \(pin.name)")
+            if let id = Dock.openWindow(for: pin, in: space.windows) { bringForward(id) } else { openSite(pin.url) }
+        case .window(let id):
+            AppLog.line("space: dock: window \(space.window(id)?.title ?? "")")
+            bringForward(id)
+        }
+    }
+
+    private func bringForward(_ id: UUID) {
+        space.focus(id)
+        bringFocusedIntoView()
+        changed(save: false)
+    }
+
+    /// The last focused web window's site is on the dock.
+    var focusedWebPinned: Bool {
+        guard let w = focusedWeb, case .web(let url) = w.kind else { return false }
+        return Dock.isPinned(url, in: dockPins)
+    }
+
+    /// Puts the last focused web window's site on the dock, or takes it off.
+    func togglePinFocused() {
+        guard let w = focusedWeb, case .web(let url) = w.kind else { return }
+        if Dock.isPinned(url, in: dockPins) {
+            dockPins = Dock.removing(url, from: dockPins)
+            notice(L("Taken off the dock"))
+        } else {
+            let r = Dock.adding(DockPin(name: Dock.pinName(title: w.title, url: url), url: url, symbol: "globe"), to: dockPins)
+            dockPins = r.pins
+            notice(L(r.result == .full ? "The dock is full. Take a site off first." : "Pinned to the dock"))
+        }
+        saveDockPins()
+        changed(save: false)
+    }
+
+    private static let dockPinsKey = "dock.pins"
+    private static let dockInSpaceKey = "dock.inSpace"
+
+    private static func loadDockPins() -> [DockPin] {
+        if let data = UserDefaults.standard.data(forKey: dockPinsKey), let pins = try? JSONDecoder().decode([DockPin].self, from: data) {
+            return pins
+        }
+        // At first: a PC screen, My files and the usual sites, as the launcher has them.
+        let names = ["PC screen", "My files", "Google", "YouTube", "Gmail"]
+        return LauncherSite.defaults.filter { names.contains($0.name) }.map { DockPin(name: $0.name, url: $0.url, symbol: $0.symbol) }
+    }
+
+    private func saveDockPins() {
+        if let data = try? JSONEncoder().encode(dockPins) { UserDefaults.standard.set(data, forKey: Self.dockPinsKey) }
+    }
+
+    /// Points the pointer at dock item [i] (Desktop mode; the self-test). True when the dock finds it there.
+    func aimAtDockForTest(_ i: Int) -> Bool {
+        view.dock.layoutIfNeeded()
+        guard let a = view.aimAtDock(i) else { return false }
+        pointer.aim = a
+        dockHover = view.dockIndex(a, head: head)
+        hover = nil
+        return dockHover == i
     }
 
     // MARK: Settings and layouts as files
@@ -627,6 +800,7 @@ final class SpaceController: ObservableObject {
         }
         makeHost(w)
         fitIfRemembered(w.id)
+        keepOnDesktop(w.id)
         // 0.1.2: without head tracking the view turns to it (a new window can land beside the others, out of sight).
         bringFocusedIntoView()
         changed()
@@ -644,6 +818,7 @@ final class SpaceController: ObservableObject {
             return nil
         }
         makeHost(w)
+        keepOnDesktop(w.id)
         // 0.1.2: without head tracking the view turns to it (a new window can land beside the others, out of sight).
         bringFocusedIntoView()
         changed()
@@ -706,6 +881,7 @@ final class SpaceController: ObservableObject {
                                  widthDeg: widthDeg, at: viewAim) else { return nil }
         AppLog.line(String(format: "space: launcher %.1f deg wide, to fit a %.1f x %.1f deg view", widthDeg, 2 * halfX, 2 * halfY))
         makeHost(w)
+        keepOnDesktop(w.id)
         // 0.1.2: without head tracking the view turns to it (a new window can land beside the others, out of sight).
         bringFocusedIntoView()
         changed()
@@ -725,6 +901,7 @@ final class SpaceController: ObservableObject {
         guard let w = space.open(.controlCenter, title: "Control Center", layoutWidth: SpaceWindows.controlWidth,
                                  layoutHeight: SpaceWindows.controlHeight, widthDeg: 28, at: below) else { return nil }
         makeHost(w)
+        keepOnDesktop(w.id)
         // 0.1.2: without head tracking the view turns to it (a new window can land beside the others, out of sight).
         bringFocusedIntoView()
         changed()
@@ -749,6 +926,8 @@ final class SpaceController: ObservableObject {
     }
 
     func arrange(_ layout: ArrangeLayout) {
+        // Desktop mode: any arrangement tiles the screen.
+        if desktop { tileDesktop(); return }
         // Only web windows and PC screens take part; the launcher and Control Center stay where they are.
         var webOnly = space
         webOnly.windows = space.windows.filter { w in
@@ -802,17 +981,7 @@ final class SpaceController: ObservableObject {
             }
             content = web
         case .launcher:
-            content = LauncherPanel(sites: LauncherSite.defaults) { [weak self] url in
-                if url == LauncherSite.pcScreen { _ = self?.openPcScreen() }
-                else if url == LauncherSite.pcVr { PcVrSession.shared.open() }
-                else if url == LauncherSite.iphoneApps {
-                    // A short page on the glasses and the same words on the phone, where the user reaches for apps.
-                    _ = self?.openWeb(IPhoneAppsPage.url)
-                    self?.iphoneAppsShown = true
-                    AppLog.line("launcher: iPhone apps explained")
-                }
-                else { _ = self?.openWeb(url) }
-            }
+            content = LauncherPanel(sites: LauncherSite.defaults) { [weak self] url in self?.openSite(url) }
         case .pcScreen(let slot):
             let pc = PcScreenContent(slot: slot)
             pc.setReadability(readability)
@@ -833,6 +1002,19 @@ final class SpaceController: ObservableObject {
         host.onAction = { [weak self] action in self?.windowKey(w.id, action) }
         hosts[w.id] = host
         view.sync(hosts: hosts)
+    }
+
+    /// Opens what a launcher tile or a dock pin stands for: a PC screen, PC VR, the iPhone apps page, or a site.
+    func openSite(_ url: String) {
+        if url == LauncherSite.pcScreen { _ = openPcScreen() }
+        else if url == LauncherSite.pcVr { PcVrSession.shared.open() }
+        else if url == LauncherSite.iphoneApps {
+            // A short page on the glasses and the same words on the phone, where the user reaches for apps.
+            _ = openWeb(IPhoneAppsPage.url)
+            iphoneAppsShown = true
+            AppLog.line("launcher: iPhone apps explained")
+        }
+        else { _ = openWeb(url) }
     }
 
     private func webChanged(_ id: UUID, _ web: WebContent) {
@@ -893,6 +1075,12 @@ final class SpaceController: ObservableObject {
 
     /// Points the pointer at [u], [v] on a window (the self-test).
     func aim(at id: UUID, u: Double, v: Double) {
+        dockHover = nil
+        if desktop, let w = space.window(id) {
+            pointer.aim = FlatDesktop.aim(on: w, u: u, v: v)
+            hover = FlatDesktop.hit(space, pointer.aim)
+            return
+        }
         guard let p = space.point(id, u: u, v: v) else { return }
         pointer.aim = SpaceAim.of(p)
         hover = space.hitWithControls(pointer.aim)
@@ -906,6 +1094,7 @@ final class SpaceController: ObservableObject {
         var tracking: SpaceSettings?
         var readability: Bool?
         var steady: Bool?
+        var desktop: Bool?
     }
 
     private static let key = "space.v1"
@@ -923,7 +1112,7 @@ final class SpaceController: ObservableObject {
     func saveNow() {
         var s = space
         s.windows = s.windows.filter { $0.kind != .controlCenter }
-        if let data = try? JSONEncoder().encode(Saved(space: s, presets: presets, tracking: tracking, readability: readability, steady: steady)) {
+        if let data = try? JSONEncoder().encode(Saved(space: s, presets: presets, tracking: tracking, readability: readability, steady: steady, desktop: desktop)) {
             UserDefaults.standard.set(data, forKey: Self.key)
         }
     }
@@ -937,5 +1126,7 @@ final class SpaceController: ObservableObject {
         readability = s.readability ?? false
         // Steady mode is remembered and comes back on (Android 1.5.2).
         if s.steady == true { DispatchQueue.main.async { self.setSteady(true) } }
+        // Desktop mode too, with the windows where they were left.
+        if s.desktop == true { DispatchQueue.main.async { self.setDesktop(true, tile: false) } }
     }
 }

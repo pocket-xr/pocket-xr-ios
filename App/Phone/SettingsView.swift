@@ -41,6 +41,7 @@ struct SettingsView: View {
                     // Wallpaper first: it is what people look for most, and was hardest to find at the bottom.
                     WallpaperSection()
                     spaceSection
+                    desktopSection
                     PcScreensSection()
                     controlsSection
                     glassesSection
@@ -125,6 +126,41 @@ struct SettingsView: View {
                 }
             }
             .themedCard(padding: 14)
+        }
+    }
+
+    /// Desktop mode, the dock and the screen's size (17 Dec 2026).
+    private var desktopSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SectionHeader(title: L("Desktop"))
+            VStack(spacing: 0) {
+                ToggleRow(symbol: "menubar.dock.rectangle", title: L("Desktop mode"),
+                          subtitle: L("A flat desktop with a dock, for a monitor, TV or AirPlay"),
+                          isOn: Binding(get: { space.desktop }, set: { space.setDesktop($0) }))
+                CardDivider()
+                ToggleRow(symbol: "dock.rectangle", title: L("Dock in the Space"),
+                          subtitle: L("The dock at the bottom of the view in the Space too"),
+                          isOn: Binding(get: { space.dockInSpace }, set: { space.dockInSpace = $0 }))
+                CardDivider()
+                HStack(spacing: 12) {
+                    RowIcon(symbol: "rectangle.on.rectangle")
+                    Text(L("Screen size")).foregroundStyle(Theme.ink)
+                    Spacer()
+                    if model.display.connected, !model.display.modes.isEmpty {
+                        Picker(L("Screen size"), selection: Binding(get: { model.screenMode ?? "" },
+                                                                    set: { model.setScreenMode($0.isEmpty ? nil : $0) })) {
+                            Text(L("Automatic")).tag("")
+                            ForEach(model.display.modes, id: \.self) { Text($0).tag($0) }
+                        }
+                        .pickerStyle(.menu)
+                    } else {
+                        Text(L("Connect a screen first")).font(.footnote).foregroundStyle(Theme.ink3)
+                    }
+                }
+                .padding(.vertical, 10)
+            }
+            .themedCard(padding: 14)
+            CardFootnote(text: L("Desktop mode keeps the view still and puts every window on one flat screen, like a computer. Your phone stays the trackpad. iPhone apps still cannot open as windows. Not yet tried on a real screen."))
         }
     }
 
