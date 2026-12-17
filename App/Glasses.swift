@@ -24,8 +24,8 @@ struct DisplayInfo: Codable, Equatable {
         d.nativeWidth = screen.nativeBounds.width
         d.nativeHeight = screen.nativeBounds.height
         d.maxFps = screen.maximumFramesPerSecond
-        d.modes = screen.availableModes.map { "\(Int($0.size.width))x\(Int($0.size.height))" }
-        if let m = screen.currentMode { d.currentMode = "\(Int(m.size.width))x\(Int(m.size.height))" }
+        d.modes = ScreenModes.names(screen.availableModes.map { $0.size })
+        if let m = screen.currentMode { d.currentMode = ScreenModes.name(m.size) }
         return d
     }
 }
@@ -46,15 +46,49 @@ final class AppModel: ObservableObject {
     private init() {
         Probe.shared.onChange = { [weak self] s in self?.probe = s }
     }
+
+    // MARK: The glasses' screen resolution (17 Dec 2026)
+
+    static let screenModeKey = "glasses.screenMode"
+
+    /// The screen size picked in Settings ("1920x1080"), or nil for iOS's own choice.
+    @Published var screenMode = UserDefaults.standard.string(forKey: AppModel.screenModeKey)
+
+    /// Picks the glasses' (or monitor's) screen size, kept for next time; nil goes back to iOS's choice.
+    func setScreenMode(_ name: String?) {
+        screenMode = name
+        UserDefaults.standard.set(name, forKey: Self.screenModeKey)
+        guard let screen = GlassesSceneDelegate.screen else { return }
+        GlassesSceneDelegate.applyMode(screen)
+        // The scene takes the new size a moment later.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
+            guard let self, let s = GlassesSceneDelegate.screen else { return }
+            self.display = DisplayInfo.of(s)
+            AppLog.line("glasses: screen now \(self.display.currentMode), \(Int(self.display.widthPt))x\(Int(self.display.heightPt)) pt")
+        }
+    }
 }
 
 /// The glasses' scene: iOS gives it the external display while Pocket XR is in front on the phone.
 final class GlassesSceneDelegate: UIResponder, UIWindowSceneDelegate {
     var window: UIWindow?
+    /// The external screen while it is connected, for the resolution picker.
+    static weak var screen: UIScreen?
+
+    /// Sets the screen to the size picked in Settings when it offers it, or back to its preferred mode.
+    static func applyMode(_ screen: UIScreen) {
+        let want = UserDefaults.standard.string(forKey: AppModel.screenModeKey)
+        let mode = want.flatMap { w in screen.availableModes.first { ScreenModes.name($0.size) == w } } ?? screen.preferredMode
+        guard let mode, screen.currentMode != mode else { return }
+        AppLog.line("glasses: screen mode \(ScreenModes.name(mode.size))\(want == nil ? " (iOS's choice)" : "")")
+        screen.currentMode = mode
+    }
 
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions) {
         guard let windowScene = scene as? UIWindowScene else { return }
         let screen = windowScene.screen
+        Self.screen = screen
+        Self.applyMode(screen)
         let info = DisplayInfo.of(screen)
         AppLog.line("glasses: external display connected, \(Int(info.widthPt))x\(Int(info.heightPt)) pt at \(info.scale)x, native \(Int(info.nativeWidth))x\(Int(info.nativeHeight)), \(info.maxFps) fps, modes \(info.modes.joined(separator: " ")), current \(info.currentMode)")
         let window = UIWindow(windowScene: windowScene)
@@ -68,6 +102,7 @@ final class GlassesSceneDelegate: UIResponder, UIWindowSceneDelegate {
     func sceneDidDisconnect(_ scene: UIScene) {
         AppLog.line("glasses: external display gone")
         AppModel.shared.display = DisplayInfo()
+        Self.screen = nil
         UIApplication.shared.isIdleTimerDisabled = false
         SpaceController.shared.attachGlasses(nil)
         window = nil
@@ -181,5 +216,15 @@ struct GlassesPicture: View {
         }
         .frame(width: size.width, height: size.height)
         .clipped()
+    }
+}
+
+/// Screen sizes as names ("1920x1080"), each once, largest first.
+enum ScreenModes {
+    static func name(_ size: CGSize) -> String { "\(Int(size.width))x\(Int(size.height))" }
+
+    static func names(_ sizes: [CGSize]) -> [String] {
+        var seen = Set<String>()
+        return sizes.sorted { $0.width * $0.height > $1.width * $1.height }.map { Self.name($0) }.filter { seen.insert($0).inserted }
     }
 }

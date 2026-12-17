@@ -173,6 +173,8 @@ jobs:
           jq -e '.pickedUpByPill and .heldMoved and .heldPushed and .heldResized and .droppedByTap' out/space.json
           jq '{steadyOnePicture, steadyHeadLocked, settingsWindowsBefore, settingsWindowsAfter, layoutsImported, recordFrames, recordSeconds}' out/space.json
           jq -e '.steadyOnePicture and .steadyHeadLocked' out/space.json
+          jq '{desktopOnePicture, desktopHeadLocked, desktopWindowOnScreen, desktopClicked, dockFound, dockOpenedLauncher}' out/space.json
+          jq -e '.desktopOnePicture and .desktopHeadLocked and .desktopWindowOnScreen and .desktopClicked and .dockFound and .dockOpenedLauncher' out/space.json
           jq -e '.settingsWindowsBefore > 0 and .settingsWindowsAfter == .settingsWindowsBefore and .layoutsImported > 0' out/space.json
           test -s out/glasses-1920x1080.png
           test -s out/glasses-3840x1080.png

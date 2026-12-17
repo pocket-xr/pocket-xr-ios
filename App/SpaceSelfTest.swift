@@ -38,6 +38,14 @@ enum SpaceSelfTest {
         /// Steady mode: one picture (not side by side) and the head held still.
         var steadyOnePicture = false
         var steadyHeadLocked = false
+        /// Desktop mode (17 Dec 2026): one flat picture, the head still, the test page on the screen and clicked
+        /// there, and the dock's Apps button opening the launcher.
+        var desktopOnePicture = false
+        var desktopHeadLocked = false
+        var desktopWindowOnScreen = false
+        var desktopClicked = false
+        var dockFound = false
+        var dockOpenedLauncher = false
         /// Save settings to a file, then restore it: the same windows come back.
         var settingsWindowsBefore = 0
         var settingsWindowsAfter = 0
@@ -256,6 +264,39 @@ enum SpaceSelfTest {
         r.steadyOnePicture = !c.view.sideBySide
         r.steadyHeadLocked = c.head == Quat.identity
         c.setSteady(false)
+        c.view.forceSideBySide = false
+        c.view.layoutIfNeeded()
+
+        // Desktop mode: one flat picture even where side by side would be drawn, the head still, the test page tiled
+        // on the screen and its button clicked there; then the dock's Apps button, pressed with the pointer.
+        for w in c.space.windows where w.kind == .launcher || w.kind == .controlCenter { c.close(w.id) }
+        c.view.forceSideBySide = true
+        c.setDesktop(true)
+        c.view.layoutIfNeeded()
+        await wait(0.5)
+        r.desktopOnePicture = c.view.flat && !c.view.sideBySide
+        r.desktopHeadLocked = c.head == Quat.identity
+        if let w = c.space.window(a) {
+            let rect = FlatDesktop.rect(w)
+            let (hx, hy) = c.view.halfFovDeg
+            r.desktopWindowOnScreen = rect.x0 >= -hx - 0.01 && rect.x1 <= hx + 0.01 && rect.y0 >= -hy - 0.01 && rect.y1 <= hy + 0.01
+            AppLog.line(String(format: "demo: Desktop mode, the test page at %.1f to %.1f by %.1f to %.1f degrees on a %.1f by %.1f screen",
+                               rect.x0, rect.x1, rect.y0, rect.y1, 2 * hx, 2 * hy))
+        }
+        c.focusForTest(a)
+        let clickedBefore = await js(web, "document.getElementById('out').textContent") as? String ?? ""
+        await clickElement(c, a, web, "btn", &r)
+        let clickedAfter = await js(web, "document.getElementById('out').textContent") as? String ?? ""
+        r.desktopClicked = !clickedAfter.isEmpty && clickedAfter != clickedBefore
+        AppLog.line("demo: Desktop mode click: \(clickedBefore) then \(clickedAfter)")
+        await wait(0.3)
+        r.dockFound = c.aimAtDockForTest(0)
+        c.click()
+        await wait(0.5)
+        r.dockOpenedLauncher = c.space.windows.contains { $0.kind == .launcher }
+        AppLog.line("demo: dock: Apps found \(r.dockFound), launcher open \(r.dockOpenedLauncher)")
+        for w in c.space.windows where w.kind == .launcher { c.close(w.id) }
+        c.setDesktop(false)
         c.view.forceSideBySide = false
         c.view.layoutIfNeeded()
 

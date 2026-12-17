@@ -219,7 +219,7 @@ struct PressScale: ButtonStyle {
 // MARK: - Rows inside cards
 
 /// An icon at the start of a row, Android's 24 pt line icons.
-private struct RowIcon: View {
+struct RowIcon: View {
     let symbol: String?
     var body: some View {
         if let symbol {

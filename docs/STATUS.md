@@ -221,6 +221,29 @@ runner, and a rerun of the same commit passed). Not tried on a device.
   Charging Adapter Pro or Ultra. They agreed VITURE glasses should be a fixed screen on iOS, with no head tracking.
 - The glasses setup check has a new choice, Other VITURE glasses, that says so. The App Store and TestFlight texts say so too.
 
+## Next: Desktop mode and the dock (17 Dec 2026)
+
+Mike asked for the iPhone to become a full desktop on a screen, as PXS External Screen Desktop does (plan in the project
+files, ios-desktop/pxs-comparison-and-plan-2026-12-17.md). This is step 1 of 5.
+
+- **Desktop mode** (Settings > Desktop, and the Control Center): the Space drawn flat, as a computer's desktop, for a
+  monitor, a TV, AirPlay or glasses that hold the picture still. The head is held still and nothing turns the view.
+  Windows keep their places in degrees, turned into points by one scale (FlatDesktop), so moving, snapping and the
+  window controls work as before. Turning it on tiles the web windows and PC screens over the screen above the dock;
+  new windows are kept on the screen. It turns Steady mode off, and Steady mode turns it off. It is remembered.
+- **The dock** along the bottom: Apps, pinned sites (at first PC screen, My files, Google, YouTube, Gmail), a button
+  for each open web window and PC screen (a press brings it to the front), and the time. Always shown in Desktop mode;
+  in the Space only with Settings > Dock in the Space (off at first, because it then stays at the bottom of the
+  view wherever you look). The Control Center's This window row has Pin to dock and Take off the dock.
+- **Screen size** (Settings > Desktop): the sizes the glasses or monitor offer, or Automatic (iOS's choice). Kept and
+  used again whenever that screen offers the size.
+- The new words are in English only for now.
+
+Checked in CI (core checks for the flat desktop's maths, tiling and the dock; the Simulator self-test turns Desktop
+mode on, clicks the test page's button on the flat desktop and opens the launcher from the dock). Not tried on a
+device, a monitor, AirPlay or glasses. Whether iOS lets the app change an external screen's mode while the scene is
+up is not yet known.
+
 ## Only a real device can prove
 
 - That a USB-C iPhone or iPad shows Pocket XR's own picture on the glasses (rather than mirroring), at what size
