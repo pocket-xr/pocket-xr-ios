@@ -215,13 +215,13 @@ Checked in CI (PR #11, merged 0a44208; the Space self-test failed once on its bu
 Checked in CI (PR #13, merged 3371b11; its first run fell short on the fake glasses' sensor rate, 363 Hz on a busy
 runner, and a rerun of the same commit passed). Not tried on a device.
 
-## Next: VITURE glasses as a fixed screen (14 Dec 2026)
+## 0.2.5: VITURE glasses as a fixed screen (14 Dec 2026)
 
 - VITURE's SDK team confirmed they have no iOS SDK and no plan for one, and they don't share the Bluetooth protocol of the XR
   Charging Adapter Pro or Ultra. They agreed VITURE glasses should be a fixed screen on iOS, with no head tracking.
 - The glasses setup check has a new choice, Other VITURE glasses, that says so. The App Store and TestFlight texts say so too.
 
-## Next: Desktop mode and the dock (17 Dec 2026)
+## 0.2.5: Desktop mode and the dock (17 Dec 2026)
 
 Mike asked for the iPhone to become a full desktop on a screen, as PXS External Screen Desktop does (plan in the project
 files, ios-desktop/pxs-comparison-and-plan-2026-12-17.md). This is step 1 of 5.
@@ -239,8 +239,8 @@ files, ios-desktop/pxs-comparison-and-plan-2026-12-17.md). This is step 1 of 5.
   used again whenever that screen offers the size.
 - The new words are in English only for now.
 
-Checked in CI (core checks for the flat desktop's maths, tiling and the dock; the Simulator self-test turns Desktop
-mode on, clicks the test page's button on the flat desktop and opens the launcher from the dock). Not tried on a
+Checked in CI (PR #16, merged a7ccdd4: core checks for the flat desktop's maths, tiling and the dock; the Simulator
+self-test turns Desktop mode on, clicks the test page's button on the flat desktop and opens the launcher from the dock). Not tried on a
 device, a monitor, AirPlay or glasses. Whether iOS lets the app change an external screen's mode while the scene is
 up is not yet known.
 
