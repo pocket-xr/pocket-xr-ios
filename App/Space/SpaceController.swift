@@ -570,6 +570,7 @@ final class SpaceController: ObservableObject {
     func setSteady(_ on: Bool) {
         guard on != steady else { return }
         if on, desktop { setDesktop(false) }
+        rememberLayout(layoutMode)
         steady = on
         view.steady = on
         GlassesControl.shared.setSteady(on)
@@ -577,8 +578,10 @@ final class SpaceController: ObservableObject {
             lookYawDeg = 0
             lookPitchDeg = 0
             pointer = SpacePointer()
-            // The windows in a row in front, as Android's Steady mode lines them up.
-            arrange(.row)
+            // Steady's own layout from last time, or the windows in a row in front, as Android's Steady mode lines them up.
+            if !restoreLayout("steady") { arrange(.row) }
+        } else {
+            restoreLayout("space")
         }
         AppLog.line("space: Steady mode \(on ? "on" : "off")\(GlassesControl.shared.linked ? "" : " (no control link: drawing only)")")
         changed()
@@ -603,6 +606,7 @@ final class SpaceController: ObservableObject {
     func setDesktop(_ on: Bool, tile: Bool = true) {
         guard on != desktop else { return }
         if on, steady { setSteady(false) }
+        rememberLayout(layoutMode)
         desktop = on
         view.flat = on
         view.layoutIfNeeded()
@@ -610,13 +614,104 @@ final class SpaceController: ObservableObject {
         lookPitchDeg = 0
         pointer = SpacePointer()
         if on {
-            if tile { tileDesktop() } else { keepAllOnDesktop() }
+            if !tile {
+                keepAllOnDesktop()
+            } else if !restoreDesktopLayout() {
+                tileDesktop()
+            }
+        } else {
+            restoreLayout("space")
         }
         let (hx, hy) = view.halfFovDeg
         if on { recentre() }
         AppLog.line(String(format: "space: Desktop mode %@, %.1f by %.1f degrees on the screen%@", on ? "on" : "off", 2 * hx, 2 * hy,
                            on ? (desktopPinned ? ", pinned in the room by head tracking" : ", held in the view (no head tracking)") : ""))
         changed()
+    }
+
+    // MARK: Each mode's own layout (18 Dec 2026)
+
+    /// Mike (build 23): going back to Desktop mode should put the windows back in the grid they had there, and going
+    /// back to the Space (or Steady) should put them back where they floated. Each mode keeps its own places for the
+    /// web windows and PC screens, kept between launches.
+    struct ModePlacement: Codable {
+        var yawDeg: Double
+        var pitchDeg: Double
+        var widthDeg: Double
+        var distance: Double
+        var curve: Double
+        var layoutWidth: Double
+        var layoutHeight: Double
+    }
+
+    private static let modeLayoutsKey = "space.modeLayouts.v1"
+    private static let desktopLayoutFovKey = "space.desktopLayoutFov.v1"
+    private var modeLayouts: [String: [String: ModePlacement]] = {
+        guard let d = UserDefaults.standard.data(forKey: SpaceController.modeLayoutsKey),
+              let m = try? JSONDecoder().decode([String: [String: ModePlacement]].self, from: d) else { return [:] }
+        return m
+    }()
+
+    /// The mode whose layout the windows show now.
+    private var layoutMode: String { desktop ? "desktop" : steady ? "steady" : "space" }
+
+    private static func laidOut(_ w: SpaceWindow) -> Bool {
+        switch w.kind {
+        case .web, .pcScreen: return true
+        default: return false
+        }
+    }
+
+    /// Keeps where the web windows and PC screens are now as [mode]'s layout.
+    private func rememberLayout(_ mode: String) {
+        var d = [String: ModePlacement]()
+        for w in space.windows where Self.laidOut(w) {
+            d[w.id.uuidString] = ModePlacement(yawDeg: w.yawDeg, pitchDeg: w.pitchDeg, widthDeg: w.widthDeg, distance: w.distance,
+                                               curve: w.curve, layoutWidth: w.layoutWidth, layoutHeight: w.layoutHeight)
+        }
+        modeLayouts[mode] = d
+        if mode == "desktop", let f = desktopFov {
+            UserDefaults.standard.set([f.0, f.1], forKey: Self.desktopLayoutFovKey)
+        }
+        if let data = try? JSONEncoder().encode(modeLayouts) { UserDefaults.standard.set(data, forKey: Self.modeLayoutsKey) }
+        AppLog.line("space: \(mode) layout kept, \(d.count) windows")
+    }
+
+    /// Puts the web windows and PC screens back where [mode] last had them. True when every one had a place there.
+    @discardableResult
+    private func restoreLayout(_ mode: String) -> Bool {
+        guard !space.locked, let d = modeLayouts[mode], !d.isEmpty else { return false }
+        var all = true, moved = 0
+        for i in space.windows.indices where Self.laidOut(space.windows[i]) {
+            let id = space.windows[i].id
+            guard let p = d[id.uuidString] else { all = false; continue }
+            let reshaped = p.layoutWidth != space.windows[i].layoutWidth || p.layoutHeight != space.windows[i].layoutHeight
+            space.windows[i].yawDeg = p.yawDeg
+            space.windows[i].pitchDeg = p.pitchDeg
+            space.windows[i].widthDeg = p.widthDeg
+            space.windows[i].distance = p.distance
+            space.windows[i].curve = p.curve
+            space.windows[i].layoutWidth = p.layoutWidth
+            space.windows[i].layoutHeight = p.layoutHeight
+            if reshaped, let host = hosts[id] {
+                fitBefore[id] = nil
+                host.bounds = CGRect(x: 0, y: 0, width: p.layoutWidth, height: p.layoutHeight)
+            }
+            moved += 1
+        }
+        AppLog.line("space: \(mode) layout put back, \(moved) windows\(all ? "" : ", some had no place there")")
+        changed()
+        return all && moved > 0
+    }
+
+    /// Desktop mode's own grid, when it was laid out for a desktop this size and every window has a place in it.
+    private func restoreDesktopLayout() -> Bool {
+        let (hx, hy) = desktopHalfDeg
+        guard let f = UserDefaults.standard.array(forKey: Self.desktopLayoutFovKey) as? [Double], f.count == 2,
+              abs(f[0] - hx) < 0.5, abs(f[1] - hy) < 0.5 else { return false }
+        guard restoreLayout("desktop") else { return false }
+        keepAllOnDesktop()
+        return true
     }
 
     /// The web windows and PC screens tiled over the desktop above the dock; the launcher and Control Center kept
@@ -661,6 +756,10 @@ final class SpaceController: ObservableObject {
         let (hx, hy) = desktopHalfDeg
         guard let f = desktopFov else { desktopFov = (hx, hy); return }
         guard abs(f.0 - hx) > 0.5 || abs(f.1 - hy) > 0.5 else { return }
+        if restoreDesktopLayout() {
+            AppLog.line(String(format: "space: Desktop screen now %.1f by %.1f degrees, its own layout for that size put back", 2 * hx, 2 * hy))
+            return
+        }
         AppLog.line(String(format: "space: Desktop screen now %.1f by %.1f degrees (was %.1f by %.1f), laying it out again", 2 * hx, 2 * hy, 2 * f.0, 2 * f.1))
         tileDesktop()
     }
