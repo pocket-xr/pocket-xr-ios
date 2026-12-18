@@ -15,6 +15,9 @@ struct ProbeState: Codable, Equatable {
     var reports = 0
     var imuReports = 0
     var imuRateHz = 0.0
+    /// IMU reports a second since this sensor stream opened. imuRateHz is the last second only, which swings widely
+    /// on a busy machine (the CI simulator read 61 to 3098 in one-second windows of the same steady stream).
+    var imuAvgHz = 0.0
     var yawDeg = 0.0
     var pitchDeg = 0.0
     var yawMinDeg = 0.0
@@ -241,6 +244,7 @@ final class Probe: @unchecked Sendable {
         let picked = GlassesChoice.picked
         var buf = [UInt8](repeating: 0, count: 16384)
         var windowStart = ProcessInfo.processInfo.systemUptime
+        let opened = windowStart
         var windowImu = 0
         var lastPublish = 0.0
         var lastData = ProcessInfo.processInfo.systemUptime
@@ -309,6 +313,7 @@ final class Probe: @unchecked Sendable {
                     $0.reports = framer.reports
                     $0.imuReports = framer.imu
                     if let r = rate { $0.imuRateHz = r }
+                    if now - opened >= 1 { $0.imuAvgHz = Double(framer.imu) / (now - opened) }
                     $0.yawDeg = yaw
                     $0.pitchDeg = pitch
                     $0.yawMinDeg = min($0.yawMinDeg, yaw)
