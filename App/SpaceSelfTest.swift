@@ -93,7 +93,8 @@ enum SpaceSelfTest {
     private static func aimElement(_ c: SpaceController, _ id: UUID, _ web: WKWebView, _ element: String, _ r: inout Results) async -> Bool {
         guard let host = c.host(id) else { r.errors.append("no host"); return false }
         var xy: [Double]?
-        for _ in 0..<10 {
+        // Up to 9 s: on a busy CI runner the first page has taken longer than 3 s to run its script (18 Dec 2026).
+        for _ in 0..<30 {
             let raw = await js(web, "typeof __pxrRect === 'function' ? __pxrRect('\(element)') : 'not ready'")
             if let a = raw as? [NSNumber], a.count == 2 { xy = a.map { $0.doubleValue }; break }
             AppLog.line("demo: rect for \(element): \(String(describing: raw))")
