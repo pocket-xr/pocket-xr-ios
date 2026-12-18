@@ -44,6 +44,10 @@ final class SpaceView: UIView {
     /// The dock along the bottom: always in Desktop mode, in the Space when asked for.
     let dock = DockView()
 
+    /// Desktop mode pinned in the room: the desktop's own screen behind its windows, so it reads as one large curved
+    /// monitor and not the Space (Mike, build 18: pinned, Desktop mode looked like the Space and seemed not to start).
+    private let desktopPanel = UIView()
+
     /// Draws side by side whatever the view's shape (the self-test).
     var forceSideBySide = false {
         didSet { setNeedsLayout() }
@@ -107,6 +111,15 @@ final class SpaceView: UIView {
         dock.layer.zPosition = 900
         dock.isHidden = true
         eye.addSubview(dock)
+        wallpaper.zPosition = -100
+        desktopPanel.backgroundColor = UIColor(red: 0.07, green: 0.08, blue: 0.11, alpha: 0.88)
+        desktopPanel.layer.cornerRadius = 36
+        desktopPanel.layer.borderWidth = 3
+        desktopPanel.layer.borderColor = UIColor(white: 1, alpha: 0.22).cgColor
+        desktopPanel.layer.zPosition = -50
+        desktopPanel.isHidden = true
+        desktopPanel.isUserInteractionEnabled = false
+        eye.addSubview(desktopPanel)
     }
 
     /// Shows [text] in the middle of the view for [seconds].
@@ -144,6 +157,8 @@ final class SpaceView: UIView {
         // Bounds and centre, not frame: the dock may carry a 3D transform (Desktop mode pinned in the room).
         dock.bounds = CGRect(origin: .zero, size: eye.bounds.size)
         dock.center = CGPoint(x: eye.bounds.midX, y: eye.bounds.midY)
+        desktopPanel.bounds = CGRect(origin: .zero, size: CGSize(width: eye.bounds.width * 1.04, height: eye.bounds.height * 1.06))
+        desktopPanel.center = dock.center
         wallpaper.contentsScale = window?.screen.scale ?? 1
         if !noticeLabel.isHidden { layoutNotice() }
         if let r = layer as? CAReplicatorLayer {
@@ -156,9 +171,16 @@ final class SpaceView: UIView {
         super.didMoveToWindow()
         link?.invalidate()
         link = nil
-        guard window != nil else { return }
-        let l = CADisplayLink(target: self, selector: #selector(step(_:)))
-        l.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: 120, preferred: 120)
+        guard let w = window else { return }
+        // 18 Dec 2026, Mike's iPhone + Aura: the Space jittered with head tracking, on and off. A plain CADisplayLink
+        // keeps time with the phone's own screen (ProMotion, which slows down when the phone is left alone), not with
+        // the glasses' 60 Hz. On the glasses the link is the glasses' screen's own, so each frame lands on theirs.
+        let onExternal = w.screen != UIScreen.main
+        let l: CADisplayLink = onExternal
+            ? (w.screen.displayLink(withTarget: self, selector: #selector(step(_:))) ?? CADisplayLink(target: self, selector: #selector(step(_:))))
+            : CADisplayLink(target: self, selector: #selector(step(_:)))
+        if !onExternal { l.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: 120, preferred: 120) }
+        AppLog.line("space: drawing in step with \(onExternal ? "the glasses' screen, \(w.screen.maximumFramesPerSecond) Hz" : "the phone's screen")")
         l.add(to: .main, forMode: .common)
         link = l
     }
@@ -352,20 +374,31 @@ extension SpaceView {
     /// (yaw 0) so its bar stays at the desktop's foot in the room. Its tiles keep their places on that plane, which are
     /// the desktop's own degrees, so the pointer finds them as on the flat desktop.
     fileprivate func placeDock(pv: simd_float4x4, forward: SIMD3<Double>) {
-        guard flat, pinned, !dock.isHidden else {
+        let pinnedDesktop = flat && pinned
+        // Turned well away from the desktop: hidden (Core Animation cannot clip a layer crossing the eye).
+        let facing = -forward.z > 0.35
+        desktopPanel.isHidden = !(pinnedDesktop && facing)
+        guard pinnedDesktop, !dock.isHidden else {
             if !CATransform3DIsIdentity(dock.layer.transform) { dock.layer.transform = CATransform3DIdentity }
             return
         }
-        // Turned well away from the desktop: hidden (Core Animation cannot clip a layer crossing the eye).
-        guard -forward.z > 0.35 else { dock.isHidden = true; return }
+        guard facing else { dock.isHidden = true; return }
         let b = eyeBounds
         let (hx, _) = halfFovDeg
-        let p = PanelPlacement(yawDeg: 0, pitchDeg: 0, widthDeg: 2 * hx, aspect: Double(b.width / max(b.height, 1)),
-                               distance: SpaceLayout.defaultDistance)
-        let local = simd_float4x4(diagonal: SIMD4(Float(1 / max(b.width, 1)), Float(-1 / max(b.height, 1)), 1, 1))
+        let aspect = Double(b.width / max(b.height, 1))
+        dock.layer.transform = plane(pv, widthDeg: 2 * hx, aspect: aspect, distance: SpaceLayout.defaultDistance, size: b.size)
+        // The screen a little behind the windows, which sit on a curve in front of it, and a little larger.
+        let pb = desktopPanel.bounds.size
+        desktopPanel.layer.transform = plane(pv, widthDeg: 2 * hx * 1.06, aspect: Double(pb.width / max(pb.height, 1)),
+                                             distance: SpaceLayout.defaultDistance * 1.12, size: pb)
+    }
+
+    /// The transform that draws a layer of [size] points as a flat plane straight ahead (yaw 0), [widthDeg] wide.
+    fileprivate func plane(_ pv: simd_float4x4, widthDeg: Double, aspect: Double, distance: Double, size: CGSize) -> CATransform3D {
+        let p = PanelPlacement(yawDeg: 0, pitchDeg: 0, widthDeg: widthDeg, aspect: aspect, distance: distance)
+        let local = simd_float4x4(diagonal: SIMD4(Float(1 / max(size.width, 1)), Float(-1 / max(size.height, 1)), 1, 1))
         let m = pv * p.modelMatrix * local
-        dock.center = CGPoint(x: b.midX, y: b.midY)
-        dock.layer.transform = CATransform3D(
+        return CATransform3D(
             m11: CGFloat(m.columns.0.x), m12: CGFloat(m.columns.0.y), m13: CGFloat(m.columns.0.z), m14: CGFloat(m.columns.0.w),
             m21: CGFloat(m.columns.1.x), m22: CGFloat(m.columns.1.y), m23: CGFloat(m.columns.1.z), m24: CGFloat(m.columns.1.w),
             m31: CGFloat(m.columns.2.x), m32: CGFloat(m.columns.2.y), m33: CGFloat(m.columns.2.z), m34: CGFloat(m.columns.2.w),
@@ -378,6 +411,7 @@ extension SpaceView {
         let b = eyeBounds
         let c = SpaceController.shared
         if !CATransform3DIsIdentity(dock.layer.transform) { dock.layer.transform = CATransform3DIdentity }
+        desktopPanel.isHidden = true
         let centre = CGPoint(x: b.midX, y: b.midY)
         let ids = FlatDesktop.order(windows, focused: focused)
         reorder(ids)

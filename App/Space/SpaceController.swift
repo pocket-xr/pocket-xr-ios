@@ -181,6 +181,11 @@ final class SpaceController: ObservableObject {
     /// only slid with the head, so it tilted with it, and he wants it curved round him).
     var flatDrawn: Bool { steady || (desktop && !desktopPinned) }
 
+    /// 18 Dec 2026, Mike saw the Space jitter with head tracking on an iPhone + Aura: every 10 s of head-tracked
+    /// drawing logs its frames, late frames and how far the head turned between frames, to tell a drawing stall from
+    /// a shaky pose.
+    private var frameStats = FrameStats()
+
     /// The head's pose turns the view: the Space with head tracking, or Desktop mode pinned in the room.
     var headTracked: Bool { tracked || desktopPinned }
 
@@ -205,7 +210,9 @@ final class SpaceController: ObservableObject {
             // The glasses hold the canvas, or Desktop mode draws a flat desktop: the app draws head locked.
             head = .identity
         } else if headTracked {
+            let before = head
             head = Probe.shared.drawPose(now: now, framePeriod: period, options: TrackingOptions(tracking))
+            frameStats.add(now: now, period: period, stepDeg: FrameStats.angleDeg(before, head))
         } else {
             head = Quat.aboutY(lookYawDeg * .pi / 180) * Quat.aboutX(lookPitchDeg * .pi / 180)
         }
@@ -1147,5 +1154,40 @@ final class SpaceController: ObservableObject {
         if s.steady == true { DispatchQueue.main.async { self.setSteady(true) } }
         // Desktop mode too, with the windows where they were left.
         if s.desktop == true { DispatchQueue.main.async { self.setDesktop(true, tile: false) } }
+    }
+}
+
+/// Ten seconds of head-tracked frames, for the log.
+struct FrameStats {
+    /// The turn between two poses, degrees.
+    static func angleDeg(_ a: Quat, _ b: Quat) -> Double {
+        let d = min(1, abs(a.w * b.w + a.x * b.x + a.y * b.y + a.z * b.z))
+        return 2 * acos(d) * 180 / .pi
+    }
+
+    private var start = 0.0
+    private var last = 0.0
+    private var frames = 0
+    private var late = 0
+    private var maxGapMs = 0.0
+    private var steps = [Double]()
+
+    mutating func add(now: Double, period: Double, stepDeg: Double) {
+        if start == 0 || now - last > 1 { self = FrameStats(); start = now; last = now; return }
+        let gap = now - last
+        last = now
+        frames += 1
+        if gap > period * 1.5 { late += 1 }
+        maxGapMs = max(maxGapMs, gap * 1000)
+        steps.append(stepDeg)
+        guard now - start >= 10 else { return }
+        let sorted = steps.sorted()
+        let median = sorted[sorted.count / 2]
+        let p99 = sorted[min(sorted.count - 1, sorted.count * 99 / 100)]
+        AppLog.line(String(format: "space: frames %.0f s: %d (%.0f/s, period %.1f ms), late %d, longest gap %.0f ms; head step median %.3f, 99%% %.3f, max %.3f deg",
+                           now - start, frames, Double(frames) / (now - start), period * 1000, late, maxGapMs, median, p99, sorted.last ?? 0))
+        self = FrameStats()
+        start = now
+        self.last = now
     }
 }

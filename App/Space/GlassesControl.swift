@@ -41,6 +41,13 @@ final class GlassesControl {
         self.one = one
         c.start()
         AppLog.line("glasses: control link started for the \(glasses.name)")
+        // 18 Dec 2026, Mike's iPhone + Aura (build 18): Steady mode came back on at start before the link was up, so
+        // nothing reached the glasses, the link then put them in 3DoF, and the Space was drawn held to the head. Steady
+        // mode already on is sent to the glasses as soon as the link starts.
+        if SpaceController.shared.steady {
+            AppLog.line("glasses: Steady mode was on before the link: asking the glasses for it now")
+            c.setSteady(true)
+        }
         // 0.2.1 (Android 1.1.9, issue 31; the first iPhone report): the One's own Anchor mode turns the picture back a
         // second time, so its setup steps show by themselves the first time a One family pair is found.
         if GlassesSetup.showOnPlug(family: glasses.family, seen: UserDefaults.standard.bool(forKey: GlassesSetup.seenKey)),
