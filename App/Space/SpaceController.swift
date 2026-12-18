@@ -174,6 +174,11 @@ final class SpaceController: ObservableObject {
     // MARK: Each frame
 
     /// Head tracking is drawing the Space: the glasses' sensor stream is up and tracking is switched on.
+    /// The Space drawn flat: Desktop mode, and Steady mode's canvas (Mike, 18 Dec 2026: drawn in 3D across the
+    /// 3840 wide Ultrawide canvas, the row's outer windows came out bent and bigger towards the edges, as a wide angle
+    /// lens does; the glasses hold that canvas as one flat screen, so the windows are laid flat on it).
+    var flatDrawn: Bool { desktop || steady }
+
     var tracked: Bool { !steady && !desktop && tracking.headTracking && Probe.shared.snapshot.link == .streaming }
 
     /// Desktop mode on glasses with head tracking: the flat desktop stays put in the room and the head looks round it
@@ -203,9 +208,9 @@ final class SpaceController: ObservableObject {
         }
         let (hx, hy) = view.halfFovDeg
         // Desktop mode: the pointer reaches the screen's edge (and the dock), and pushing past it turns nothing.
-        let edge = desktop ? SpacePointer.edgeDeg - 0.3 : 0
+        let edge = flatDrawn ? SpacePointer.edgeDeg - 0.3 : 0
         let over = pointer.keep(inside: viewAim, halfWidthDeg: hx + edge, halfHeightDeg: hy + edge)
-        if !tracked, !desktop, over.yawDeg != 0 || over.pitchDeg != 0 {
+        if !tracked, !flatDrawn, over.yawDeg != 0 || over.pitchDeg != 0 {
             // No head tracking: pushing the pointer past the edge looks that way.
             lookYawDeg = SpaceAim.wrap(lookYawDeg + over.yawDeg)
             lookPitchDeg = min(max(lookPitchDeg + over.pitchDeg, -60), 60)
@@ -215,7 +220,7 @@ final class SpaceController: ObservableObject {
         if dockShown, view.onDock(pointer.aim, head: head) {
             hover = nil
         } else {
-            hover = desktop ? FlatDesktop.hit(space, pointer.aim) : space.hitWithControls(pointer.aim)
+            hover = flatDrawn ? FlatDesktop.hit(space, pointer.aim) : space.hitWithControls(pointer.aim)
         }
         pointerDistance = hover?.distance ?? SpaceLayout.defaultDistance
         if pointerMoved, let h = hover, h.control == nil, now - lastHoverSent > 0.05, let host = hosts[h.id] {
@@ -1087,7 +1092,7 @@ final class SpaceController: ObservableObject {
     /// Points the pointer at [u], [v] on a window (the self-test).
     func aim(at id: UUID, u: Double, v: Double) {
         dockHover = nil
-        if desktop, let w = space.window(id) {
+        if flatDrawn, let w = space.window(id) {
             pointer.aim = FlatDesktop.aim(on: w, u: u, v: v)
             hover = FlatDesktop.hit(space, pointer.aim)
             return

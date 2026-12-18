@@ -31,6 +31,9 @@ final class SpaceView: UIView {
         didSet { setNeedsLayout() }
     }
 
+    /// Drawn flat: Desktop mode, or Steady mode's canvas, which the glasses hold as one flat screen.
+    var drawsFlat: Bool { flat || steady }
+
     /// The dock along the bottom: always in Desktop mode, in the Space when asked for.
     let dock = DockView()
 
@@ -198,7 +201,7 @@ final class SpaceView: UIView {
     /// Where the pointer at [aim] is on one eye's picture, points, or nil when it is behind the head.
     func screenPoint(_ aim: SpaceAim, head: Quat) -> CGPoint? {
         let centre = CGPoint(x: eye.bounds.midX, y: eye.bounds.midY)
-        if flat {
+        if drawsFlat {
             let k = pointsPerDeg
             let p = FlatDesktop.point(aim)
             return CGPoint(x: centre.x + CGFloat(p.x * k), y: centre.y + CGFloat(p.y * k))
@@ -224,7 +227,7 @@ final class SpaceView: UIView {
 
     /// The aim at the middle of dock item [i] (Desktop mode; the self-test).
     func aimAtDock(_ i: Int) -> SpaceAim? {
-        guard flat, let c = dock.centre(of: i) else { return nil }
+        guard drawsFlat, let c = dock.centre(of: i) else { return nil }
         let k = pointsPerDeg
         return FlatDesktop.aim(x: Double(c.x - eye.bounds.midX) / k, y: Double(c.y - eye.bounds.midY) / k)
     }
@@ -233,7 +236,7 @@ final class SpaceView: UIView {
     /// desktop.
     var halfFovDeg: (Double, Double) {
         let b = eye.bounds
-        if flat {
+        if drawsFlat {
             let k = pointsPerDeg
             return (Double(b.width) / 2 / k, Double(b.height) / 2 / k)
         }
@@ -260,7 +263,7 @@ final class SpaceView: UIView {
         let c = SpaceController.shared
         dock.isHidden = !c.dockShown
         if !dock.isHidden { dock.show(c.dockTiles(), hovered: c.dockHover) }
-        if flat {
+        if drawsFlat {
             drawFlat(windows: windows, focused: focused, pointer: pointer, hovering: hovering)
             CATransaction.commit()
             return
