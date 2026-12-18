@@ -363,7 +363,9 @@ final class SpaceController: ObservableObject {
         if mode == .hold {
             // Two fingers up push the held window away, down pull it closer (Android's held window).
             guard !pinching, let id = heldId, abs(dy) > abs(dx), let before = space.window(id)?.distance else { return }
-            space.push(id, steps: dy / 120)
+            // 18 Dec 2026, Mike (Full SBS): a two-finger swipe moved the window only a little; four times as far now
+            // (a swipe of about 200 points takes it about 2.5 times farther or nearer).
+            space.push(id, steps: dy / 30)
             if let after = space.window(id)?.distance, after != before {
                 hosts[id]?.showGuide(L(after > before ? "FARTHER" : "CLOSER"), now: CACurrentMediaTime())
             }
