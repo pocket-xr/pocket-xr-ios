@@ -686,6 +686,9 @@ final class SpaceController: ObservableObject {
         let (hx, hy) = desktopHalfDeg
         let p = FlatDesktop.point(pointer.aim)
         let z = DesktopSnap.zone(x: p.x, y: p.y, widthDeg: 2 * hx, heightDeg: 2 * hy, bottomDeg: view.dockReserveDeg)
+        if z != snapTarget, let z {
+            AppLog.line(String(format: "space: snap shows the %@ (pointer at %.1f, %.1f on a %.1f by %.1f desktop)", z.name, p.x, p.y, 2 * hx, 2 * hy))
+        }
         snapTarget = z
         view.snapRect = z?.rect(widthDeg: 2 * hx, heightDeg: 2 * hy, bottomDeg: view.dockReserveDeg)
     }
@@ -716,7 +719,7 @@ final class SpaceController: ObservableObject {
         space.windows[i].pitchDeg = p.pitchDeg
         space.windows[i].widthDeg = p.widthDeg
         space.windows[i].distance = SpaceLayout.defaultDistance
-        AppLog.line("space: window \(space.windows[i].title) snapped to the \(z.rawValue) of the desktop")
+        AppLog.line("space: window \(space.windows[i].title) snapped to the \(z.name) of the desktop")
         return true
     }
 
