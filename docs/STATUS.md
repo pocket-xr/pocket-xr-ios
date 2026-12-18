@@ -73,6 +73,9 @@ trackpad does and reads every result back from the pages and the Space itself. S
 | On the glasses | **Untested**: needs a USB-C iPhone or iPad. |
 
 Limits found while building, for Mike to decide on:
+- **Per-window depth in 3D (18 Dec 2026, build 25, not yet seen on glasses):** each window, the pointer and the
+  wallpaper are shown twice by their own replicator, the right eye's copy moved sideways by its distance (a shift, not
+  a second eye's view). The Space asks the glasses for 3D side by side; Desktop and Steady ask for 2D. Before:
 - **No per-window depth for web windows in 3D.** A live web page can be drawn from one eye position only, so in
   side by side both eyes get the same picture: every window sits at the glasses' own focus distance. PC screens
   (phase 2) are decoded frames and could get depth.

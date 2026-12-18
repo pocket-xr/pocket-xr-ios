@@ -206,6 +206,13 @@ final class SpaceController: ObservableObject {
 
     func tick(now: Double, period: Double, view: SpaceView) {
         view.pinned = desktopPinned
+        // Full SBS (per-window depth) in the Space; Desktop and Steady are one flat picture in 2D.
+        let stereo = !desktop && !steady
+        if stereo != SpaceStereo.wanted {
+            SpaceStereo.wanted = stereo
+            AppLog.line("space: asking the glasses for \(stereo ? "3D side by side (per-window depth)" : "2D")")
+            GlassesControl.shared.apply()
+        }
         if flatDrawn {
             // The glasses hold the canvas, or Desktop mode draws a flat desktop: the app draws head locked.
             head = .identity

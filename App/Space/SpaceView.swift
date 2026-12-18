@@ -5,9 +5,11 @@ import UIKit
 
 /// The Space drawn with Core Animation: every window is a live UIKit view (a web page, the launcher, the Control
 /// Center) given a 3D transform each frame from the head's pose, so web pages, video and typing stay live at the
-/// display's rate. One picture for both eyes: a live web page cannot be drawn from two eye positions, so there is
-/// no per-window depth for web windows (docs/STATUS.md). When the glasses are in 3D (a side-by-side display such as
-/// 3840x1080), the view's replicator layer shows the one eye's picture twice, once in each half.
+/// display's rate. A live web page cannot be drawn from two eye positions, so when the glasses are in 3D (a
+/// side-by-side display such as 3840x1080) each part of the picture is shown twice by its own replicator layer, the
+/// right eye's copy moved sideways by that part's depth (18 Dec 2026, Mike's choice: per-window depth): every window
+/// at its own distance, the pointer at its, the wallpaper far away. The back (wallpaper, Desktop's screen), each
+/// window, and the front (dock, pointer, notices) are separate replicators, drawn in that order.
 final class SpaceView: UIView {
     /// The glasses' vertical field of view; the phone's preview uses the same so it shows what the glasses would.
     var fovYDeg = GlassesOptics.auraFovYDeg
@@ -77,10 +79,29 @@ final class SpaceView: UIView {
         didSet { setNeedsLayout() }
     }
 
-    override class var layerClass: AnyClass { CAReplicatorLayer.self }
-
-    /// One eye's picture: every window and the pointer. Half the view in side by side, else all of it.
+    /// One eye's back: the wallpaper and Desktop's screen. Half the view in side by side, else all of it.
     private let eye = UIView()
+    /// One eye's front: the dock, the pointer, notices and the snap preview, over the windows.
+    private let front = UIView()
+    private lazy var backStereo = StereoView(clip: eye)
+    private lazy var frontStereo = StereoView(clip: front)
+    /// The windows, each in its own StereoView, back to front.
+    private let windowGroup = UIView()
+    private var slots = [UUID: StereoView]()
+
+    /// Eye separation (metres) and the distance drawn with no difference between the eyes (the glasses' own focus).
+    static let ipdM = 0.063
+    static var zeroParallaxM: Double { SpaceLayout.defaultDistance }
+
+    /// How far the right eye's copy of something [distance] metres away moves sideways, points (negative is left,
+    /// so nearer than the focus distance reads nearer). Zero out of side by side.
+    func disparity(distance: Double) -> CGFloat {
+        guard sideBySide else { return 0 }
+        let (hx, _) = halfFovDeg
+        let f = Double(eye.bounds.width) / 2 / tan(hx * .pi / 180)
+        let inv = distance.isFinite && distance > 0.05 ? 1 / distance : 0
+        return CGFloat(-Self.ipdM * f * (inv - 1 / Self.zeroParallaxM))
+    }
 
     /// Side by side now: the view is at least 3.2 times as wide as tall (the Android rule), or forced.
     private(set) var sideBySide = false
@@ -105,7 +126,13 @@ final class SpaceView: UIView {
         eye.clipsToBounds = true
         eye.backgroundColor = .black
         eye.isUserInteractionEnabled = false
-        addSubview(eye)
+        front.clipsToBounds = true
+        front.backgroundColor = .clear
+        front.isUserInteractionEnabled = false
+        windowGroup.isUserInteractionEnabled = false
+        addSubview(backStereo)
+        addSubview(windowGroup)
+        addSubview(frontStereo)
         pointerRing.bounds = CGRect(x: 0, y: 0, width: 22, height: 22)
         pointerRing.cornerRadius = 11
         pointerRing.borderWidth = 2
@@ -118,8 +145,8 @@ final class SpaceView: UIView {
         pointerLayer.cornerRadius = 4
         pointerLayer.backgroundColor = UIColor.white.cgColor
         eye.layer.insertSublayer(wallpaper, at: 0)
-        eye.layer.addSublayer(pointerRing)
-        eye.layer.addSublayer(pointerLayer)
+        front.layer.addSublayer(pointerRing)
+        front.layer.addSublayer(pointerLayer)
         pointerRing.zPosition = 1000
         pointerLayer.zPosition = 1001
         noticeLabel.numberOfLines = 0
@@ -131,10 +158,10 @@ final class SpaceView: UIView {
         noticeLabel.layer.masksToBounds = true
         noticeLabel.layer.zPosition = 2000
         noticeLabel.isHidden = true
-        eye.addSubview(noticeLabel)
+        front.addSubview(noticeLabel)
         dock.layer.zPosition = 900
         dock.isHidden = true
-        eye.addSubview(dock)
+        front.addSubview(dock)
         wallpaper.zPosition = -100
         desktopPanel.layer.zPosition = -50
         desktopPanel.isHidden = true
@@ -148,7 +175,7 @@ final class SpaceView: UIView {
         snapPreview.layer.zPosition = 850
         snapPreview.isHidden = true
         snapPreview.isUserInteractionEnabled = false
-        eye.addSubview(snapPreview)
+        front.addSubview(snapPreview)
     }
 
     /// Shows [text] in the middle of the view for [seconds].
@@ -156,7 +183,7 @@ final class SpaceView: UIView {
         noticeLabel.text = text
         noticeLabel.isHidden = false
         layoutNotice()
-        eye.bringSubviewToFront(noticeLabel)
+        front.bringSubviewToFront(noticeLabel)
         noticeTimer?.invalidate()
         noticeTimer = Timer.scheduledTimer(withTimeInterval: seconds, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated { self?.noticeLabel.isHidden = true }
@@ -181,7 +208,13 @@ final class SpaceView: UIView {
         let sbs = !steady && !flat && (forceSideBySide || (leftSteadyAtWidth == nil && GlassesOptics.isSideBySide(width: Int(bounds.width), height: Int(bounds.height))))
         if sbs != sideBySide { AppLog.line("space: \(sbs ? "side by side" : "one picture") at \(Int(bounds.width))x\(Int(bounds.height))") }
         sideBySide = sbs
-        eye.frame = sbs ? CGRect(x: 0, y: 0, width: bounds.width / 2, height: bounds.height) : bounds
+        let eyeRect = sbs ? CGRect(x: 0, y: 0, width: bounds.width / 2, height: bounds.height) : bounds
+        backStereo.place(in: bounds, eye: eyeRect, sbs: sbs)
+        frontStereo.place(in: bounds, eye: eyeRect, sbs: sbs)
+        windowGroup.frame = bounds
+        for (_, v) in slots { v.place(in: bounds, eye: eyeRect, sbs: sbs) }
+        // The wallpaper is far away.
+        backStereo.disparity = disparity(distance: .infinity)
         wallpaper.frame = eye.bounds
         // Bounds and centre, not frame: the dock may carry a 3D transform (Desktop mode pinned in the room).
         dock.bounds = CGRect(origin: .zero, size: eye.bounds.size)
@@ -190,10 +223,6 @@ final class SpaceView: UIView {
         desktopPanel.center = dock.center
         wallpaper.contentsScale = window?.screen.scale ?? 1
         if !noticeLabel.isHidden { layoutNotice() }
-        if let r = layer as? CAReplicatorLayer {
-            r.instanceCount = sbs ? 2 : 1
-            r.instanceTransform = CATransform3DMakeTranslation(bounds.width / 2, 0, 0)
-        }
     }
 
     override func didMoveToWindow() {
@@ -216,10 +245,27 @@ final class SpaceView: UIView {
 
     /// The window views, kept in step with the controller's windows.
     func sync(hosts all: [UUID: WindowHost]) {
-        for (id, h) in hosts where all[id] == nil { h.removeFromSuperview() }
-        for (id, h) in all where h.superview !== eye {
-            h.layer.anchorPoint = CGPoint(x: 0.5, y: 0.5)
-            eye.insertSubview(h, at: 0)
+        for (id, h) in hosts where all[id] == nil {
+            h.removeFromSuperview()
+            slots[id]?.removeFromSuperview()
+            slots[id] = nil
+        }
+        for (id, h) in all {
+            let slot: StereoView
+            if let v = slots[id] {
+                slot = v
+            } else {
+                slot = StereoView(clip: UIView())
+                slot.clip.clipsToBounds = true
+                slot.clip.isUserInteractionEnabled = false
+                slots[id] = slot
+                windowGroup.insertSubview(slot, at: 0)
+                slot.place(in: bounds, eye: eye.frame, sbs: sideBySide)
+            }
+            if h.superview !== slot.clip {
+                h.layer.anchorPoint = CGPoint(x: 0.5, y: 0.5)
+                slot.clip.addSubview(h)
+            }
             hosts[id] = h
         }
         hosts = all
@@ -232,7 +278,7 @@ final class SpaceView: UIView {
     /// Puts the window views in drawing order, back to front, when it changed.
     fileprivate func reorder(_ ids: [UUID]) {
         guard ids != order else { return }
-        for id in ids { if let h = hosts[id] { eye.bringSubviewToFront(h) } }
+        for id in ids { if let v = slots[id] { windowGroup.bringSubviewToFront(v) } }
         order = ids
     }
 
@@ -360,7 +406,7 @@ final class SpaceView: UIView {
         let sorted = windows.sorted { $0.distance > $1.distance }
         let ids = sorted.map { $0.id }
         if ids != order {
-            for id in ids { if let h = hosts[id] { eye.bringSubviewToFront(h) } }
+            for id in ids { if let v = slots[id] { windowGroup.bringSubviewToFront(v) } }
             order = ids
         }
         let faded = SpaceController.shared.space.faded
@@ -397,6 +443,7 @@ final class SpaceView: UIView {
             }
             h.isHidden = !visible
             guard visible else { continue }
+            slots[w.id]?.disparity = disparity(distance: w.distance)
             h.center = centre
             h.layer.transform = CATransform3D(
                 m11: CGFloat(m.columns.0.x), m12: CGFloat(m.columns.0.y), m13: CGFloat(m.columns.0.z), m14: CGFloat(m.columns.0.w),
@@ -410,6 +457,7 @@ final class SpaceView: UIView {
         let dir = pointer.direction * pointerDistance
         let q = pv * SIMD4<Float>(Float(dir.x), Float(dir.y), Float(dir.z), 1)
         let pointerVisible = q.w > 0.05
+        frontStereo.disparity = disparity(distance: pointerDistance)
         pointerLayer.isHidden = !pointerVisible
         pointerRing.isHidden = !pointerVisible
         if pointerVisible {
@@ -577,5 +625,43 @@ final class PaddedLabel: UILabel {
     override func sizeThatFits(_ size: CGSize) -> CGSize {
         let inner = super.sizeThatFits(CGSize(width: size.width - inset.left - inset.right, height: size.height))
         return CGSize(width: inner.width + inset.left + inset.right, height: inner.height + inset.top + inset.bottom)
+    }
+}
+
+/// One part of the picture shown once, or in side by side twice: [clip] holds one eye's picture of it, and the right
+/// eye's copy is moved half the view across plus [disparity] (its depth).
+final class StereoView: UIView {
+    override class var layerClass: AnyClass { CAReplicatorLayer.self }
+    let clip: UIView
+    private var eyeWidth: CGFloat = 0
+    private var sbs = false
+
+    init(clip: UIView) {
+        self.clip = clip
+        super.init(frame: .zero)
+        isUserInteractionEnabled = false
+        addSubview(clip)
+    }
+
+    required init?(coder: NSCoder) { fatalError("not used") }
+
+    private var applied: CGFloat = .nan
+    var disparity: CGFloat = 0 {
+        didSet { if !(abs(disparity - applied) <= 0.25) { apply() } }
+    }
+
+    func place(in bounds: CGRect, eye: CGRect, sbs: Bool) {
+        frame = bounds
+        clip.frame = eye
+        eyeWidth = eye.width
+        self.sbs = sbs
+        apply()
+    }
+
+    private func apply() {
+        guard let r = layer as? CAReplicatorLayer else { return }
+        applied = disparity
+        r.instanceCount = sbs ? 2 : 1
+        r.instanceTransform = CATransform3DMakeTranslation(eyeWidth + (sbs ? disparity : 0), 0, 0)
     }
 }

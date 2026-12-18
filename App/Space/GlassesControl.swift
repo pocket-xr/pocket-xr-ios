@@ -35,8 +35,9 @@ final class GlassesControl {
                 }
             }
         }
-        // One picture for both eyes (docs/STATUS.md), so the glasses stay in 2D; PC VR's two eyes want 3D.
-        c.want3D = { PcVrSession.wants3D }
+        // PC VR's two eyes want 3D, and so does the Space since per-window depth (18 Dec 2026, Mike: Full SBS);
+        // Desktop and Steady mode draw one flat picture and stay in 2D.
+        c.want3D = { PcVrSession.wants3D || SpaceStereo.wanted }
         control = c
         self.one = one
         c.start()
@@ -74,4 +75,9 @@ final class GlassesControl {
 
     /// Puts the glasses' settings right again (after PC VR asks for 3D or ends).
     func apply() { control?.apply() }
+}
+
+/// Whether the Space wants the glasses in 3D side by side (read on the glasses' settings thread).
+enum SpaceStereo {
+    nonisolated(unsafe) static var wanted = false
 }
