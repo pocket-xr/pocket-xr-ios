@@ -275,7 +275,10 @@ enum SpaceSelfTest {
         c.view.layoutIfNeeded()
         await wait(0.5)
         r.desktopOnePicture = c.view.flat && !c.view.sideBySide
-        r.desktopHeadLocked = c.head == Quat.identity
+        // Head held still in the view, or (18 Dec 2026) with the test host's sensor stream up, Desktop mode pinned in
+        // the room and drawn from the head as the Space is.
+        r.desktopHeadLocked = c.desktopPinned ? c.view.pinned && !c.flatDrawn : c.head == Quat.identity
+        AppLog.line("demo: Desktop mode \(c.desktopPinned ? "pinned in the room" : "held in the view")")
         if let w = c.space.window(a) {
             let rect = FlatDesktop.rect(w)
             let (hx, hy) = c.view.halfFovDeg
