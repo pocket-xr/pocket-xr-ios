@@ -156,7 +156,8 @@ struct PhoneHome: View {
         }
     }
 
-    /// Above the trackpad: PC VR while it runs, a card while the Space is on the glasses, else the Space's preview.
+    /// Above the trackpad: PC VR while it runs, else the mode picker (Space, Steady, Desktop) over a card while the
+    /// Space is on the glasses, or over the Space's preview.
     /// Wallpaper is one tap from here either way (owner: wallpapers were too hard to find).
     @ViewBuilder
     private func stage(previewHeight: CGFloat) -> some View {
@@ -169,6 +170,7 @@ struct PhoneHome: View {
             .frame(maxWidth: .infinity, minHeight: 120)
             .themedCard()
         } else if space.onGlasses {
+            ModePicker()
             HStack(spacing: 12) {
                 Image(systemName: "eyeglasses")
                     .font(.system(size: 20, weight: .semibold))
@@ -181,6 +183,7 @@ struct PhoneHome: View {
             }
             .themedCard(padding: 12)
         } else {
+            ModePicker()
             SpacePreview()
                 .aspectRatio(16 / 9, contentMode: .fit)
                 .frame(maxHeight: previewHeight)
