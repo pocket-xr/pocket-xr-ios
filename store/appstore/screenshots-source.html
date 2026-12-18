@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:100%;height:100%;overflow:hidden;background:#06070A}
+body{font-family:Inter,system-ui,sans-serif;color:#fff;-webkit-font-smoothing:antialiased}
+#c{position:absolute;inset:0;overflow:hidden;
+  background:
+   radial-gradient(60% 34% at 50% 46%, rgba(70,110,255,.30), rgba(70,110,255,0) 70%),
+   radial-gradient(50% 30% at 15% 90%, rgba(120,80,255,.16), rgba(0,0,0,0) 70%),
+   radial-gradient(50% 30% at 90% 85%, rgba(40,140,255,.14), rgba(0,0,0,0) 70%),
+   linear-gradient(180deg,#05060A 0%,#0A0D18 48%,#06070A 100%)}
+.stars{position:absolute;inset:0;opacity:.55}
+.head{position:absolute;left:0;right:0;text-align:center;padding:0 calc(70px*var(--u))}
+.kick{display:inline-flex;align-items:center;gap:calc(14px*var(--u)*var(--t,1));font-weight:600;letter-spacing:.14em;text-transform:uppercase;
+  font-size:calc(30px*var(--u)*var(--t,1));color:#9DB5FF;margin-bottom:calc(34px*var(--u)*var(--t,1))}
+.kick img{width:calc(56px*var(--u));height:calc(56px*var(--u));border-radius:calc(13px*var(--u))}
+h1{font-weight:800;font-size:calc(122px*var(--u)*var(--t,1));line-height:1.02;letter-spacing:-.035em}
+h1 em{font-style:normal;background:linear-gradient(92deg,#A9C1FF 0%,#6E95FF 55%,#9A7BFF 100%);-webkit-background-clip:text;background-clip:text;color:transparent}
+.sub{margin-top:calc(34px*var(--u)*var(--t,1));font-size:calc(44px*var(--u)*var(--t,1));line-height:1.3;color:#A3A9B8;font-weight:450;letter-spacing:-.01em}
+/* scene */
+.scene{position:absolute;left:50%;perspective:calc(2600px*var(--u));transform-style:preserve-3d}
+.win{position:absolute;border-radius:calc(22px*var(--u));overflow:hidden;background:#111;
+  box-shadow:0 calc(40px*var(--u)) calc(120px*var(--u)) rgba(0,0,0,.65),0 0 0 calc(1.5px*var(--u)) rgba(255,255,255,.10)}
+.win.focus{box-shadow:0 calc(40px*var(--u)) calc(120px*var(--u)) rgba(0,0,0,.6),0 0 0 calc(3px*var(--u)) #5B8CFF,0 0 calc(70px*var(--u)) rgba(91,140,255,.55)}
+.win .body{position:absolute;left:0;right:0;top:0;bottom:calc(64px*var(--u));overflow:hidden}
+.win .bar{position:absolute;left:0;right:0;bottom:0;height:calc(64px*var(--u));background:#151821;display:flex;align-items:center;
+  padding:0 calc(26px*var(--u));gap:calc(26px*var(--u));color:#C9CFDC;font-size:calc(24px*var(--u));font-weight:500;border-top:1px solid rgba(255,255,255,.06)}
+.bar .sp{flex:1}
+.bar svg{width:calc(30px*var(--u));height:calc(30px*var(--u));stroke:#C9CFDC;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.cursor{position:absolute;width:calc(46px*var(--u));height:calc(46px*var(--u));border-radius:50%;border:calc(5px*var(--u)) solid rgba(255,255,255,.9);
+  background:rgba(255,255,255,.15);box-shadow:0 0 calc(20px*var(--u)) rgba(0,0,0,.6);z-index:5}
+.cursor::after{content:"";position:absolute;inset:calc(10px*var(--u));border-radius:50%;background:#fff}
+/* phone */
+.phone{position:absolute;left:50%;transform:translateX(-50%);border-radius:var(--fr,calc(118px*var(--u)));background:#1B1D22;
+  padding:calc(20px*var(--u));box-shadow:0 0 0 calc(4px*var(--u)) #3A3E47,0 0 0 calc(7px*var(--u)) #0d0e11,0 calc(60px*var(--u)) calc(160px*var(--u)) rgba(0,0,0,.7),0 0 calc(200px*var(--u)) rgba(80,120,255,.18)}
+.phone .scr{width:100%;height:100%;border-radius:var(--sr,calc(100px*var(--u)));overflow:hidden;background:#000;position:relative}
+.phone .scr img{width:100%;display:block}
+.island{position:absolute;top:calc(36px*var(--u));left:50%;transform:translateX(-50%);width:calc(250px*var(--u));height:calc(74px*var(--u));background:#000;border-radius:99px;z-index:3}
+.chip{position:absolute;display:flex;align-items:center;gap:calc(18px*var(--u)*var(--t,1));background:rgba(22,26,38,.82);backdrop-filter:blur(20px);
+  border:1px solid rgba(255,255,255,.12);border-radius:calc(40px*var(--u)*var(--t,1));padding:calc(22px*var(--u)*var(--t,1)) calc(32px*var(--u)*var(--t,1));font-size:calc(34px*var(--u)*var(--t,1));font-weight:600;white-space:nowrap;
+  box-shadow:0 calc(20px*var(--u)*var(--t,1)) calc(60px*var(--u)*var(--t,1)) rgba(0,0,0,.5)}
+.chip i{display:inline-grid;place-items:center;width:calc(58px*var(--u)*var(--t,1));height:calc(58px*var(--u)*var(--t,1));border-radius:50%;background:linear-gradient(135deg,#6E95FF,#3D63F2);font-style:normal;font-size:calc(30px*var(--u)*var(--t,1))}
+.chip i svg{width:60%;height:60%;stroke:#fff;fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+/* contents */
+.desk{position:absolute;inset:0;background-size:cover;background-position:center}
+.task{position:absolute;left:0;right:0;bottom:0;height:7%;background:rgba(14,16,24,.85);display:flex;align-items:center;justify-content:center;gap:2.2%}
+.task b{width:3.2%;aspect-ratio:1;border-radius:22%;display:block}
+.task .clk{position:absolute;right:2.5%;color:#dfe3ee;font-size:calc(17px*var(--u));text-align:right;line-height:1.2}
+.app{position:absolute;border-radius:calc(12px*var(--u));overflow:hidden;background:#1A1D26;box-shadow:0 calc(20px*var(--u)) calc(50px*var(--u)) rgba(0,0,0,.55);border:1px solid rgba(255,255,255,.08)}
+.app .tb{height:calc(36px*var(--u));background:#12141B;display:flex;align-items:center;padding:0 calc(14px*var(--u));gap:calc(8px*var(--u));font-size:calc(15px*var(--u));color:#aab}
+.app .tb span{width:calc(12px*var(--u));height:calc(12px*var(--u));border-radius:50%}
+.page{position:absolute;inset:0;background:#FBF8F2;color:#1d1a16;font-family:Georgia,serif}
+.url{height:calc(58px*var(--u));background:#ECEEF2;display:flex;align-items:center;padding:0 calc(20px*var(--u));gap:calc(14px*var(--u));font-family:Inter;font-size:calc(21px*var(--u));color:#555}
+.url .f{flex:1;background:#fff;border-radius:99px;padding:calc(8px*var(--u)) calc(20px*var(--u));color:#333}
+</style></head>
+<body><div id="c"><canvas class="stars" id="st"></canvas></div>
+<script>
+const P=new URLSearchParams(location.search);const shot=+P.get('shot')||1;const dev=P.get('dev')||'iphone';
+const W=innerWidth,H=innerHeight;const u=dev==='ipad'?W/2129:W/1320;const ox=dev==='ipad'?404:0;
+document.documentElement.style.setProperty('--u',u);if(dev==='ipad'){document.documentElement.style.setProperty('--t',1.38);document.documentElement.style.setProperty('--fr',(60*u)+'px');document.documentElement.style.setProperty('--sr',(44*u)+'px');}
+const c=document.getElementById('c');
+// stars
+const st=document.getElementById('st');st.width=W;st.height=H;const g=st.getContext('2d');let s=7;const rnd=()=>((s=s*16807%2147483647)/2147483647);
+for(let i=0;i<W*H/2600;i++){const a=rnd()*0.8+0.1;g.fillStyle=`rgba(200,215,255,${a*a})`;const r=rnd()<.06?1.8*u*1.4:0.9*u*1.4;g.beginPath();g.arc(rnd()*W,rnd()*H,r,0,7);g.fill();}
+const el=(h)=>{const d=document.createElement('div');d.innerHTML=h.trim();return d.firstChild};
+const ic={back:'<svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>',re:'<svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5"/></svg>',
+ rs:'<svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 15v5h-5M4 4l6 6M20 20l-6-6"/></svg>',sp:'<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M12 5v14"/></svg>',
+ x:'<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>'};
+function head(top,kick,h,sub){c.appendChild(el(`<div class="head" style="top:${top*u}px">${kick?`<div class="kick"><img src="assets/icon.png">${kick}</div>`:''}<h1>${h}</h1>${sub?`<div class="sub">${sub}</div>`:''}</div>`));}
+function win(sc,{x,y,w,h,ry=0,rz=0,tz=0,focus=false,title='',body='',cur=null}){
+  const d=el(`<div class="win ${focus?'focus':''}" style="left:${x*u}px;top:${y*u}px;width:${w*u}px;height:${h*u}px;transform:translateZ(${tz*u}px) rotateY(${ry}deg) rotateZ(${rz}deg)">
+   <div class="body">${body}</div><div class="bar">${ic.back}<span class="sp"></span>${ic.re}${ic.rs}<span>${title}</span>${ic.sp}${ic.x}</div></div>`);
+  if(cur){const k=el(`<div class="cursor" style="left:${cur[0]*100}%;top:${cur[1]*100}%"></div>`);d.appendChild(k)}
+  sc.appendChild(d);return d;}
+function scene(top){top+=(dev==='ipad'?110:0);const s=el(`<div class="scene" style="top:${top*u}px;width:0;height:0"></div>`);c.appendChild(s);return s}
+function phone(top,w,img,{crop=0,h=null}={}){if(ip){w=w*1.75;top+=110;}const hh=h||w*2.17;const p=el(`<div class="phone" style="top:${top*u}px;width:${w*u}px;height:${hh*u}px"><div class="scr">${ip?'':'<div class="island"></div>'}<img src="${img}" style="margin-top:${-crop*u}px"></div></div>`);c.appendChild(p);return p}
+function chip(x,y,icon,t){c.appendChild(el(`<div class="chip" style="left:${(x+ox)*u}px;top:${y*u}px"><i>${icon}</i>${t}</div>`))}
+
+// ---------- window contents (all made up) ----------
+const article=`<div class="page"><div class="url">${'<span style="font-size:1.2em">‹ ›</span>'}<div class="f">fieldnotes.example/journal</div></div>
+ <div style="padding:${40*u}px ${54*u}px">
+ <div style="font-family:Inter;font-weight:700;letter-spacing:.16em;color:#C2561F;font-size:${18*u}px">JOURNAL · ISSUE 14</div>
+ <div style="font-size:${74*u}px;line-height:1.02;margin-top:${18*u}px;font-weight:600">The long way round</div>
+ <div style="font-family:Inter;color:#6b645b;font-size:${24*u}px;margin-top:${20*u}px;line-height:1.4">Nine days, four trains and a canyon country without one straight road.</div>
+ <div style="margin-top:${28*u}px;height:${250*u}px;border-radius:${12*u}px;background:url(assets/lake.png) center 70%/cover"></div>
+ <div style="font-size:${21*u}px;line-height:1.6;margin-top:${24*u}px;color:#3a352f">The first train left before light. By the time the valley opened out, the river had turned the colour of slate and the mountains stood up out of the mist one by one.</div></div></div>`;
+const inbox=`<div class="page" style="background:#fff;font-family:Inter"><div class="url"><div class="f">mail.example.com</div></div>
+ <div style="display:flex;height:100%"><div style="width:32%;background:#F3F5F9;padding:${26*u}px;font-size:${20*u}px;color:#445">
+ <div style="background:#3D63F2;color:#fff;border-radius:${14*u}px;padding:${14*u}px;text-align:center;font-weight:600">Compose</div>
+ ${['Inbox  12','Starred','Sent','Drafts','Travel'].map((t,i)=>`<div style="padding:${14*u}px 0;${i==0?'font-weight:700;color:#3D63F2':''}">${t}</div>`).join('')}</div>
+ <div style="flex:1;padding:${10*u}px ${22*u}px">${[['Aiko','Trailhead on Saturday','Found it. Seven at the station?'],['Studio North','Your prints are ready','Pick up any time this week'],['Priya','Seats booked','Coach C, seats 41 and 42'],['Ines','Draft for issue 15','Here is the canyon piece'],['Sam','Re: the stove','I will bring it, and the spare gas'],['Library','Due back soon','Two books are due on Friday']].map(([a,b,c2],i)=>`<div style="padding:${16*u}px 0;border-bottom:1px solid #eef;font-size:${19*u}px"><div style="display:flex;justify-content:space-between"><b style="color:#112">${a}</b><span style="color:#99a">${9+i}:${i*7+10} AM</span></div><div style="color:#223;margin-top:${4*u}px;${i<2?'font-weight:600':''}">${b}</div><div style="color:#889;margin-top:${2*u}px">${c2}</div></div>`).join('')}</div></div></div>`;
+const video=`<div class="page" style="background:#0F0F12;color:#fff;font-family:Inter"><div class="url" style="background:#1a1b20;color:#aaa"><div class="f" style="background:#26272d;color:#ccc">northlight.example/watch</div></div>
+ <div style="margin:${22*u}px;height:58%;border-radius:${14*u}px;background:url(assets/aurora.png) center/cover;position:relative">
+ <div style="position:absolute;left:4%;right:4%;bottom:7%;height:${6*u}px;background:rgba(255,255,255,.3);border-radius:9px"><div style="width:38%;height:100%;background:#FF4D6D;border-radius:9px"></div></div></div>
+ <div style="padding:0 ${26*u}px;font-weight:700;font-size:${30*u}px">Aurora over the fjord, in real time</div>
+ <div style="padding:${8*u}px ${26*u}px;color:#999;font-size:${20*u}px">Northlight Films · 1.2M views</div></div>`;
+function desktop(wp,inner){return `<div class="desk" style="background-image:url(assets/${wp})">${inner}<div class="task">${['#3D63F2','#E8A33D','#2FB36B','#B565F0','#E2544B','#4CB8E8'].map(c=>`<b style="background:${c}"></b>`).join('')}<div class="clk">3:50 PM<br>Thu</div></div></div>`}
+const games=`<div class="app" style="left:12%;top:9%;width:76%;height:76%"><div class="tb"><span style="background:#ff5f57"></span><span style="background:#febc2e"></span><span style="background:#28c840"></span>&nbsp;Game Library</div>
+ <div style="padding:${20*u}px;font-family:Inter">
+ <div style="height:${190*u}px;border-radius:${12*u}px;background:linear-gradient(90deg,rgba(20,10,40,.9),rgba(20,10,40,.1)),url(assets/neon.png) center 30%/cover;padding:${26*u}px">
+ <div style="font-size:${14*u}px;letter-spacing:.14em;color:#c9b8ff;font-weight:700">CONTINUE PLAYING</div><div style="font-size:${40*u}px;font-weight:800;margin-top:${6*u}px">Starfall Drift</div>
+ <div style="display:inline-block;margin-top:${16*u}px;background:#2FB36B;border-radius:${8*u}px;padding:${8*u}px ${22*u}px;font-weight:700;font-size:${18*u}px">▶ Play</div></div>
+ <div style="display:flex;gap:${14*u}px;margin-top:${18*u}px">${[['#1f6f78','#7be0c3'],['#7a1fa2','#ff7ad9'],['#1f4fa8','#8fd0ff'],['#2a6b2f','#b4f07a'],['#8a3b12','#ffb36b']].map(([a,b])=>`<div style="flex:1;height:${150*u}px;border-radius:${10*u}px;background:linear-gradient(160deg,${b},${a})"></div>`).join('')}</div></div></div>`;
+const code=`<div class="app" style="left:14%;top:10%;width:66%;height:70%;background:#14161E"><div class="tb">&nbsp;stream.ts — pocket-xr</div>
+ <div style="display:flex;height:100%;font-family:'DejaVu Sans Mono',monospace;font-size:${17*u}px;line-height:1.75">
+ <div style="width:28%;background:#101219;padding:${16*u}px;color:#8a93a8">EXPLORER<br>▾ src<br>&nbsp;&nbsp;layout.ts<br><span style="color:#fff;background:#24304f">&nbsp;&nbsp;stream.ts&nbsp;</span><br>&nbsp;&nbsp;input.ts<br>&nbsp;&nbsp;audio.ts<br>▸ tests<br>&nbsp;&nbsp;README.md</div>
+ <div style="padding:${16*u}px ${20*u}px;color:#cdd3e0;white-space:pre"><span style="color:#c678dd">import</span> { open } <span style="color:#c678dd">from</span> <span style="color:#98c379">'./screen'</span>
+
+<span style="color:#7f8796">// one virtual screen per window</span>
+<span style="color:#c678dd">export async function</span> <span style="color:#61afef">start</span>() {
+  <span style="color:#c678dd">const</span> s = <span style="color:#c678dd">await</span> open({
+    width: <span style="color:#d19a66">2560</span>,
+    height: <span style="color:#d19a66">1440</span>,
+    fps: <span style="color:#d19a66">90</span>,
+    audio: <span style="color:#d19a66">true</span>,
+  });
+  <span style="color:#c678dd">return</span> s;
+}</div></div></div>`;
+const sheet=`<div class="app" style="left:8%;top:9%;width:84%;height:76%;background:#fff;color:#223;font-family:Inter"><div class="tb">&nbsp;Q4 plan.xlsx</div>
+ <div style="padding:${14*u}px;font-size:${16*u}px">${[['','Oct','Nov','Dec','Total'],['Stock','4,210','5,120','6,840','16,170'],['Shipping','1,050','1,190','1,620','3,860'],['Studio','2,400','2,400','2,400','7,200'],['Travel','380','920','1,450','2,750'],['Total','8,040','9,630','12,310','29,980']].map((r,i)=>`<div style="display:flex;border-bottom:1px solid #e5e8ee;${i==0||i==5?'font-weight:700;background:#F1F4FA':''}">${r.map((v,j)=>`<div style="flex:1;padding:${10*u}px;text-align:${j?'right':'left'}">${v}</div>`).join('')}</div>`).join('')}
+ <div style="display:flex;align-items:flex-end;gap:${18*u}px;height:${150*u}px;margin-top:${20*u}px;padding:0 ${20*u}px">${[40,52,70,35,58,82,64,90].map(v=>`<div style="flex:1;height:${v}%;border-radius:${6*u}px ${6*u}px 0 0;background:linear-gradient(#6E95FF,#3D63F2)"></div>`).join('')}</div></div></div>`;
+
+// ---------- the shots ----------
+const ip=dev==='ipad';
+const caps={space:'cap/'+dev+'-space.png',tour:'cap/'+dev+'-tour.png',settings:'cap/'+dev+'-settings.png',menu:'cap/'+dev+'-menu.png',wall:'cap/'+dev+'-wall.png'};
+function arc(top,items,scale=1){const sc=scene(top);items.forEach(it=>win(sc,{...it,x:it.x*scale,y:it.y*scale,w:it.w*scale,h:it.h*scale,tz:(it.tz||0)*scale}));return sc}
+const SW=ip?1.55:1;
+if(shot===1){
+  head(150,'Pocket XR','A spatial desktop,<br><em>in your pocket.</em>','Plug in your XR glasses. Your windows<br>float around you, and stay put.');
+  arc(880,[
+    {x:-1080,y:40,w:640,h:600,ry:38,tz:-120,title:'Fieldnotes',body:article},
+    {x:1080-640,y:40,w:640,h:600,ry:-38,tz:-120,title:'Mail',body:inbox},
+    {x:-460,y:0,w:920,h:660,focus:true,title:'Screen 1',body:desktop('space.png',code),cur:[.62,.55]},
+  ],SW);
+  phone(1680+(ip?300:0),640,caps.space,{h:1400});
+}
+if(shot===2){
+  head(150,'PC screens','Your computer,<br><em>in your glasses.</em>','Windows, Mac or Steam Deck. Up to three<br>screens at once, with sound.');
+  arc(1180,[
+    {x:-1060,y:40,w:640,h:560,ry:40,tz:-140,title:'Screen 2',body:desktop('space.png',code)},
+    {x:1060-640,y:40,w:640,h:560,ry:-40,tz:-140,title:'Screen 3',body:desktop('lake.png',sheet)},
+    {x:-470,y:-10,w:940,h:640,focus:true,title:'Screen 1',body:desktop('neon.png',games),cur:[.66,.5]},
+  ],SW);
+  chip(150,2120+(ip?150:0),'<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>','Pocket XR on your PC, Mac or Deck');
+  chip(250,2320+(ip?150:0),'<svg viewBox="0 0 24 24"><path d="M11 5L6 9H2v6h4l5 4V5zM15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/></svg>','Sound comes with it');
+  chip(190,2500+(ip?150:0),'<svg viewBox="0 0 24 24"><path d="M6 11h4M8 9v4M15 12h.01M18 10h.01"/><rect x="2" y="6" width="20" height="12" rx="6"/></svg>','Game controllers work too');
+}
+if(shot===3){
+  head(150,'The web','The web,<br><em>all around you.</em>','Any site in its own window. Move it,<br>size it, push it back, pull it close.');
+  arc(1060,[
+    {x:-1030,y:30,w:600,h:660,ry:36,tz:-120,title:'Mail',body:inbox},
+    {x:1030-600,y:30,w:600,h:660,ry:-36,tz:-120,title:'Fieldnotes',body:article},
+    {x:-450,y:0,w:900,h:620,focus:true,title:'Northlight',body:video,cur:[.5,.32]},
+  ],SW);
+  phone(1840+(ip?300:0),640,caps.menu,{h:1300});
+}
+if(shot===4){
+  head(150,'Controls',(ip?'Your iPad is':'Your iPhone is')+'<br><em>the trackpad.</em>','Tap, scroll, pinch and swipe. Or point<br>it like a laser with Spatial Mouse.');
+  phone(820,780,caps.space,{h:1700});
+  const L=40,R=780;
+  chip(L,1320,'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="8"/></svg>','Tap to click');
+  chip(R-(60),1640,'<svg viewBox="0 0 24 24"><path d="M9 4v16M15 4v16M6 8l3-4 3 4M12 16l3 4 3-4"/></svg>','Two fingers scroll');
+  chip(L,1960,'<svg viewBox="0 0 24 24"><path d="M4 4l6 6M20 20l-6-6M4 10V4h6M20 14v6h-6"/></svg>','Pinch to zoom');
+  chip(R-(240),2280,'<svg viewBox="0 0 24 24"><path d="M3 12h4M17 12h4M12 3v4M12 17v4"/><circle cx="12" cy="12" r="3"/></svg>','Point with Spatial Mouse');
+}
+if(shot===5){
+  head(150,'Comfort','Read and work<br><em>in comfort.</em>','Snap windows side by side, lock them<br>in place, make text a third bigger.');
+  arc(1040,[
+    {x:-660,y:0,w:640,h:520,ry:12,focus:true,title:'Fieldnotes',body:article},
+    {x:20,y:0,w:640,h:520,ry:-12,title:'Screen 1',body:desktop('space.png',sheet)},
+  ],SW);
+  phone(1720+(ip?200:0),620,caps.settings,{h:1400});
+  chip(40,1990+(ip?200:0),'<svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>','Lock screens');
+  chip(830,2330+(ip?200:0),'<svg viewBox="0 0 24 24"><path d="M4 7V4h16v3M9 20h6M12 4v16"/></svg>','Readability');
+  chip(20,2660+(ip?200:0),'<svg viewBox="0 0 24 24"><path d="M12 3v18M3 12h18"/><circle cx="12" cy="12" r="4"/></svg>','Steady mode');
+}
+if(shot===6){const T=ip?1.15:1;
+  head(300,'','Free and<br><em>open source.</em>','No ads, no accounts. Made by a small<br>community for everyone with XR glasses.');
+  c.appendChild(el(`<img src="assets/icon.png" style="position:absolute;left:50%;top:${(1120)*u}px;transform:translateX(-50%);width:${400*u*T}px;border-radius:${90*u*T}px;box-shadow:0 ${40*u*T}px ${140*u*T}px rgba(80,120,255,.45)">`));
+  const items=[['Works with XREAL and VITURE','Glasses that plug into USB-C as a screen'],['Web pages and PC screens','Move, resize, snap and lock every window'],['Nothing collected','No sign-up and no tracking'],['GPL-3.0','The full source is on GitHub']];
+  const t=1680;items.forEach(([a,b],i)=>c.appendChild(el(`<div style="position:absolute;left:50%;transform:translateX(-50%);top:${(t+i*250*T)*u}px;width:${1100*u*T}px;height:${210*u*T}px;border-radius:${40*u*T}px;background:linear-gradient(135deg,rgba(255,255,255,.07),rgba(255,255,255,.02));border:1px solid rgba(255,255,255,.1);display:flex;align-items:center;gap:${36*u*T}px;padding:0 ${50*u*T}px">
+   <div style="width:${90*u*T}px;height:${90*u*T}px;border-radius:50%;background:linear-gradient(135deg,#6E95FF,#3D63F2);display:grid;place-items:center;font-size:${44*u*T}px;font-weight:800">✓</div>
+   <div><div style="font-size:${46*u*T}px;font-weight:700;letter-spacing:-.01em">${a}</div><div style="font-size:${32*u*T}px;color:#A3A9B8;margin-top:${8*u*T}px">${b}</div></div></div>`)));
+}
+</script></body></html>
