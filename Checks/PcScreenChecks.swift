@@ -1,6 +1,11 @@
 import Foundation
 
 func pcScreenChecks() {
+    // PC helper protocol v2: the shared test vector (pocket-xr's pc-helper/PROTOCOL-V2.md).
+    let v2Token = "0123456789abcdef0123456789abcdef"
+    check(HelperProtocolV2.tokenId(v2Token) == "3eb1bd439947eb762998e566ccc2e099c791118b2f40579cc4f7da2b5061b7f9", "helper v2: token id")
+    check(HelperProtocolV2.sign(token: v2Token, nonce: "00112233445566778899aabbccddeeff", body: "{\"op\":\"status\"}") ==
+        "7b5aa916a838a81cbd3415c3357c4dc0a3b964540b6dce70c7ab6ab975b092f8", "helper v2: signature")
     // Android 1.6.20, 1.6.14, 1.6.51, 1.6.52, 1.6.59: six PC screens, each its own size and screen, one host each.
     check(SpaceWindows.pcScreens == 6, "six PC screens")
     var six = SpaceWindows()
