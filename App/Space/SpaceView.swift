@@ -48,6 +48,16 @@ final class SpaceView: UIView {
     /// monitor and not the Space (Mike, build 18: pinned, Desktop mode looked like the Space and seemed not to start).
     private let desktopPanel = UIView()
 
+    /// The pinned desktop's half width, degrees (ultrawide, wider than the view); nil out of Desktop mode.
+    var desktopHalfXDeg: Double?
+
+    /// Where a dragged window will snap (Desktop mode), desktop degrees; nil hides the preview.
+    var snapRect: FlatDesktop.Rect?
+    private let snapPreview = UIView()
+
+    /// The pinned desktop's screen is drawn as upright strips round the head, so an ultrawide one curves round it.
+    private var panelStrips = [UIView]()
+
     /// Draws side by side whatever the view's shape (the self-test).
     var forceSideBySide = false {
         didSet { setNeedsLayout() }
@@ -112,14 +122,19 @@ final class SpaceView: UIView {
         dock.isHidden = true
         eye.addSubview(dock)
         wallpaper.zPosition = -100
-        desktopPanel.backgroundColor = UIColor(red: 0.07, green: 0.08, blue: 0.11, alpha: 0.88)
-        desktopPanel.layer.cornerRadius = 36
-        desktopPanel.layer.borderWidth = 3
-        desktopPanel.layer.borderColor = UIColor(white: 1, alpha: 0.22).cgColor
         desktopPanel.layer.zPosition = -50
         desktopPanel.isHidden = true
         desktopPanel.isUserInteractionEnabled = false
+        // The panel itself holds only the strips (placePanel) and draws nothing.
         eye.addSubview(desktopPanel)
+        snapPreview.backgroundColor = UIColor(red: 0.45, green: 0.65, blue: 1, alpha: 0.28)
+        snapPreview.layer.borderColor = UIColor(red: 0.6, green: 0.78, blue: 1, alpha: 0.9).cgColor
+        snapPreview.layer.borderWidth = 3
+        snapPreview.layer.cornerRadius = 18
+        snapPreview.layer.zPosition = 850
+        snapPreview.isHidden = true
+        snapPreview.isUserInteractionEnabled = false
+        eye.addSubview(snapPreview)
     }
 
     /// Shows [text] in the middle of the view for [seconds].
@@ -404,22 +419,81 @@ extension SpaceView {
         desktopPanel.isHidden = !(pinnedDesktop && facing)
         guard pinnedDesktop, !dock.isHidden else {
             if !CATransform3DIsIdentity(dock.layer.transform) { dock.layer.transform = CATransform3DIdentity }
+            snapPreview.isHidden = true
             return
         }
-        guard facing else { dock.isHidden = true; return }
+        guard facing else { dock.isHidden = true; snapPreview.isHidden = true; return }
         let b = eyeBounds
         let (hx, _) = halfFovDeg
         let aspect = Double(b.width / max(b.height, 1))
         dock.layer.transform = plane(pv, widthDeg: 2 * hx, aspect: aspect, distance: SpaceLayout.defaultDistance, size: b.size)
-        // The screen a little behind the windows, which sit on a curve in front of it, and a little larger.
-        let pb = desktopPanel.bounds.size
-        desktopPanel.layer.transform = plane(pv, widthDeg: 2 * hx * 1.06, aspect: Double(pb.width / max(pb.height, 1)),
-                                             distance: SpaceLayout.defaultDistance * 1.12, size: pb)
+        placePanel(pv: pv, forward: forward)
+        placeSnapPreview(pv: pv, forward: forward)
     }
 
-    /// The transform that draws a layer of [size] points as a flat plane straight ahead (yaw 0), [widthDeg] wide.
-    fileprivate func plane(_ pv: simd_float4x4, widthDeg: Double, aspect: Double, distance: Double, size: CGSize) -> CATransform3D {
-        let p = PanelPlacement(yawDeg: 0, pitchDeg: 0, widthDeg: widthDeg, aspect: aspect, distance: distance)
+    /// The desktop's screen a little behind the windows and a little larger, curved round the head: an upright strip
+    /// every few degrees, each facing the head. Strips turned well away are hidden (Core Animation cannot clip a
+    /// layer crossing the eye).
+    private func placePanel(pv: simd_float4x4, forward: SIMD3<Double>) {
+        let (vx, hy) = halfFovDeg
+        let halfX = (desktopHalfXDeg ?? vx) + FlatDesktop.gapDeg * 2
+        let halfY = hy * 1.06
+        let distance = SpaceLayout.defaultDistance * 1.12
+        let count = max(Int((2 * halfX / 6).rounded(.up)), 1)
+        let stripDeg = 2 * halfX / Double(count)
+        if panelStrips.count != count {
+            for v in panelStrips { v.removeFromSuperview() }
+            panelStrips = (0..<count).map { i in
+                let v = UIView(frame: CGRect(x: 0, y: 0, width: 100, height: 100))
+                v.backgroundColor = UIColor(red: 0.07, green: 0.08, blue: 0.11, alpha: 0.88)
+                v.isUserInteractionEnabled = false
+                if i == 0 || i == count - 1 {
+                    v.layer.cornerRadius = 6
+                    v.layer.maskedCorners = i == 0 ? [.layerMinXMinYCorner, .layerMinXMaxYCorner] : [.layerMaxXMinYCorner, .layerMaxXMaxYCorner]
+                }
+                desktopPanel.addSubview(v)
+                return v
+            }
+        }
+        let size = CGSize(width: 100, height: 100)
+        let hm = 2 * distance * tan(halfY * .pi / 180)
+        // A hair wider than its share, so no seam shows between strips.
+        let wDeg = stripDeg * 1.02
+        let wm = 2 * distance * tan(wDeg * .pi / 360)
+        for (i, v) in panelStrips.enumerated() {
+            let yaw = halfX - stripDeg * (Double(i) + 0.5)
+            let d = SpaceAim(yawDeg: yaw, pitchDeg: 0).direction
+            let dot = d.x * forward.x + d.y * forward.y + d.z * forward.z
+            v.isHidden = dot < 0.35
+            guard !v.isHidden else { continue }
+            v.bounds = CGRect(origin: .zero, size: size)
+            v.center = CGPoint(x: desktopPanel.bounds.midX, y: desktopPanel.bounds.midY)
+            v.layer.transform = plane(pv, yawDeg: yaw, widthDeg: wDeg, aspect: wm / hm, distance: distance, size: size)
+        }
+    }
+
+    /// Where a dragged window will snap, drawn on the desktop (Desktop mode pinned in the room).
+    private func placeSnapPreview(pv: simd_float4x4, forward: SIMD3<Double>) {
+        guard let r = snapRect else { snapPreview.isHidden = true; return }
+        let d = SpaceAim(yawDeg: -r.midX, pitchDeg: -r.midY).direction
+        let dot = d.x * forward.x + d.y * forward.y + d.z * forward.z
+        guard dot > 0.35 else { snapPreview.isHidden = true; return }
+        let distance = SpaceLayout.defaultDistance * 1.05
+        let wm = 2 * distance * tan(r.width * .pi / 360)
+        let hm = 2 * distance * tan(r.height * .pi / 360)
+        let size = CGSize(width: 600, height: max(600 * hm / max(wm, 1e-6), 1))
+        snapPreview.bounds = CGRect(origin: .zero, size: size)
+        snapPreview.center = CGPoint(x: eye.bounds.midX, y: eye.bounds.midY)
+        snapPreview.layer.transform = plane(pv, yawDeg: -r.midX, pitchDeg: -r.midY, widthDeg: r.width, aspect: wm / max(hm, 1e-6),
+                                            distance: distance, size: size)
+        snapPreview.isHidden = false
+    }
+
+    /// The transform that draws a layer of [size] points as a flat plane facing the head at [yawDeg], [pitchDeg],
+    /// [widthDeg] wide.
+    fileprivate func plane(_ pv: simd_float4x4, yawDeg: Double = 0, pitchDeg: Double = 0, widthDeg: Double, aspect: Double,
+                           distance: Double, size: CGSize) -> CATransform3D {
+        let p = PanelPlacement(yawDeg: yawDeg, pitchDeg: pitchDeg, widthDeg: widthDeg, aspect: aspect, distance: distance)
         let local = simd_float4x4(diagonal: SIMD4(Float(1 / max(size.width, 1)), Float(-1 / max(size.height, 1)), 1, 1))
         let m = pv * p.modelMatrix * local
         return CATransform3D(
@@ -437,6 +511,14 @@ extension SpaceView {
         if !CATransform3DIsIdentity(dock.layer.transform) { dock.layer.transform = CATransform3DIdentity }
         desktopPanel.isHidden = true
         let centre = CGPoint(x: b.midX, y: b.midY)
+        if let r = snapRect {
+            snapPreview.layer.transform = CATransform3DIdentity
+            snapPreview.frame = CGRect(x: centre.x + CGFloat(r.x0 * k), y: centre.y + CGFloat(r.y0 * k),
+                                       width: CGFloat(r.width * k), height: CGFloat(r.height * k))
+            snapPreview.isHidden = false
+        } else {
+            snapPreview.isHidden = true
+        }
         let ids = FlatDesktop.order(windows, focused: focused)
         reorder(ids)
         let faded = c.space.faded

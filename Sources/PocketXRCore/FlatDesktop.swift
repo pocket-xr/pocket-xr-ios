@@ -155,3 +155,67 @@ public enum FlatDesktop {
         w.pitchDeg -= dy
     }
 }
+
+/// Snap layouts in Desktop mode (18 Dec 2026, Mike: "just like Windows 11"). Dragging a window to an edge or a corner
+/// of the desktop shows where it will go; letting go there fills that part of the desktop.
+public enum DesktopSnap: String, Equatable, Sendable, CaseIterable {
+    case left, right, top, bottom, topLeft, topRight, bottomLeft, bottomRight
+
+    /// How near an edge, degrees, the pointer must be for the edge's place.
+    public static let edgeDeg = 5.0
+
+    /// The place under the pointer at [x], [y] (desktop degrees) on a desktop [widthDeg] by [heightDeg] with
+    /// [bottomDeg] kept for the dock, or nil away from the edges.
+    public static func zone(x: Double, y: Double, widthDeg: Double, heightDeg: Double, bottomDeg: Double = 0) -> DesktopSnap? {
+        let a = area(widthDeg: widthDeg, heightDeg: heightDeg, bottomDeg: bottomDeg)
+        let e = min(edgeDeg, a.width / 6, a.height / 6)
+        let nearL = x <= a.x0 + e, nearR = x >= a.x1 - e
+        let nearT = y <= a.y0 + e, nearB = y >= a.y1 - e
+        switch (nearL, nearR, nearT, nearB) {
+        case (true, _, true, _): return .topLeft
+        case (_, true, true, _): return .topRight
+        case (true, _, _, true): return .bottomLeft
+        case (_, true, _, true): return .bottomRight
+        case (true, _, _, _): return .left
+        case (_, true, _, _): return .right
+        case (_, _, true, _): return .top
+        case (_, _, _, true): return .bottom
+        default: return nil
+        }
+    }
+
+    /// The desktop less its edge gap and the dock.
+    public static func area(widthDeg: Double, heightDeg: Double, bottomDeg: Double = 0) -> FlatDesktop.Rect {
+        let g = FlatDesktop.gapDeg
+        return FlatDesktop.Rect(x0: -widthDeg / 2 + g, y0: -heightDeg / 2 + g,
+                                x1: widthDeg / 2 - g, y1: heightDeg / 2 - max(bottomDeg, 0) - g)
+    }
+
+    /// The part of the desktop this place fills, degrees.
+    public func rect(widthDeg: Double, heightDeg: Double, bottomDeg: Double = 0) -> FlatDesktop.Rect {
+        let a = Self.area(widthDeg: widthDeg, heightDeg: heightDeg, bottomDeg: bottomDeg)
+        let h = FlatDesktop.gapDeg / 2
+        let mx = a.midX, my = a.midY
+        switch self {
+        case .left: return .init(x0: a.x0, y0: a.y0, x1: mx - h, y1: a.y1)
+        case .right: return .init(x0: mx + h, y0: a.y0, x1: a.x1, y1: a.y1)
+        case .top: return .init(x0: a.x0, y0: a.y0, x1: a.x1, y1: my - h)
+        case .bottom: return .init(x0: a.x0, y0: my + h, x1: a.x1, y1: a.y1)
+        case .topLeft: return .init(x0: a.x0, y0: a.y0, x1: mx - h, y1: my - h)
+        case .topRight: return .init(x0: mx + h, y0: a.y0, x1: a.x1, y1: my - h)
+        case .bottomLeft: return .init(x0: a.x0, y0: my + h, x1: mx - h, y1: a.y1)
+        case .bottomRight: return .init(x0: mx + h, y0: my + h, x1: a.x1, y1: a.y1)
+        }
+    }
+
+    /// A window's content shape that fills [r], room kept above and under it for its controls (width / height).
+    public static func fillAspect(_ r: FlatDesktop.Rect) -> Double {
+        r.width / max(r.height - 2 * FlatDesktop.controlsDeg, 1)
+    }
+
+    /// The largest window of [aspect] centred in [r], room kept for its controls: yaw, pitch and width.
+    public static func place(aspect: Double, in r: FlatDesktop.Rect) -> (yawDeg: Double, pitchDeg: Double, widthDeg: Double) {
+        let w = min(r.width, max(r.height - 2 * FlatDesktop.controlsDeg, 1) * max(aspect, 0.01))
+        return (yawDeg: -r.midX, pitchDeg: -r.midY, widthDeg: w)
+    }
+}

@@ -217,6 +217,8 @@ final class SpaceController: ObservableObject {
             head = Quat.aboutY(lookYawDeg * .pi / 180) * Quat.aboutX(lookPitchDeg * .pi / 180)
         }
         followDesktopSize()
+        view.desktopHalfXDeg = desktop ? desktopHalfDeg.0 : nil
+        updateSnapTarget()
         let (hx, hy) = view.halfFovDeg
         // Desktop mode: the pointer reaches the screen's edge (and the dock), and pushing past it turns nothing.
         let edge = flatDrawn ? SpacePointer.edgeDeg - 0.3 : 0
@@ -312,7 +314,7 @@ final class SpaceController: ObservableObject {
 
     func pressEnded() {
         if let id = dragging {
-            space.snap(id)
+            if !dropIntoSnap(id) { space.snap(id) }
             changed()
         }
         dragging = nil
@@ -428,7 +430,7 @@ final class SpaceController: ObservableObject {
         heldId = nil
         if mode == .hold { mode = .none }
         if space.window(id) != nil {
-            space.snap(id)
+            if !dropIntoSnap(id) { space.snap(id) }
             AppLog.line("space: window \(space.window(id)?.title ?? "") dropped")
         }
         changed()
@@ -620,7 +622,7 @@ final class SpaceController: ObservableObject {
     /// on the screen.
     private func tileDesktop() {
         guard !space.locked else { keepAllOnDesktop(); return }
-        let (hx, hy) = view.halfFovDeg
+        let (hx, hy) = desktopHalfDeg
         desktopFov = (hx, hy)
         let ids = space.windows.filter { w in
             switch w.kind {
@@ -643,7 +645,7 @@ final class SpaceController: ObservableObject {
     }
 
     private func keepAllOnDesktop() {
-        desktopFov = view.halfFovDeg
+        desktopFov = desktopHalfDeg
         for w in space.windows { keepOnDesktop(w.id) }
     }
 
@@ -655,11 +657,67 @@ final class SpaceController: ObservableObject {
     /// Desktop was turned off and on. A desktop that changes size is laid out again.
     private func followDesktopSize() {
         guard desktop else { desktopFov = nil; return }
-        let (hx, hy) = view.halfFovDeg
+        let (hx, hy) = desktopHalfDeg
         guard let f = desktopFov else { desktopFov = (hx, hy); return }
         guard abs(f.0 - hx) > 0.5 || abs(f.1 - hy) > 0.5 else { return }
         AppLog.line(String(format: "space: Desktop screen now %.1f by %.1f degrees (was %.1f by %.1f), laying it out again", 2 * hx, 2 * hy, 2 * f.0, 2 * f.1))
         tileDesktop()
+    }
+
+    /// 18 Dec 2026, Mike: pinned in the room, the desktop is ultrawide, wider than the view (the head looks along it),
+    /// so windows can sit side by side. Held in the view (a monitor, no head tracking) it is the view's size.
+    static let ultrawideScale = 1.6
+    var desktopHalfDeg: (Double, Double) {
+        let (hx, hy) = view.halfFovDeg
+        guard desktopPinned else { return (hx, hy) }
+        return (min(hx * Self.ultrawideScale, 75), hy)
+    }
+
+    /// The snap place under the pointer while a window is dragged in Desktop mode (Windows 11's snap layouts).
+    private(set) var snapTarget: DesktopSnap?
+
+    private func updateSnapTarget() {
+        let id = heldId ?? dragging
+        guard desktop, !space.locked, id != nil else {
+            snapTarget = nil
+            view.snapRect = nil
+            return
+        }
+        let (hx, hy) = desktopHalfDeg
+        let p = FlatDesktop.point(pointer.aim)
+        let z = DesktopSnap.zone(x: p.x, y: p.y, widthDeg: 2 * hx, heightDeg: 2 * hy, bottomDeg: view.dockReserveDeg)
+        snapTarget = z
+        view.snapRect = z?.rect(widthDeg: 2 * hx, heightDeg: 2 * hy, bottomDeg: view.dockReserveDeg)
+    }
+
+    /// Drops [id] into the snap place under the pointer. A web window takes the place's shape and fills it; a PC
+    /// screen keeps its shape and is centred in it. True when it snapped.
+    private func dropIntoSnap(_ id: UUID) -> Bool {
+        defer { snapTarget = nil; view.snapRect = nil }
+        guard desktop, !space.locked, let z = snapTarget, let i = space.index(id) else { return false }
+        let (hx, hy) = desktopHalfDeg
+        let r = z.rect(widthDeg: 2 * hx, heightDeg: 2 * hy, bottomDeg: view.dockReserveDeg)
+        var aspect = space.windows[i].aspect
+        if case .web = space.windows[i].kind {
+            // The page's area in points stays about the same; its shape becomes the place's.
+            let w = space.windows[i]
+            let area = w.layoutWidth * w.layoutHeight
+            aspect = DesktopSnap.fillAspect(r)
+            space.windows[i].layoutWidth = max((area * aspect).squareRoot().rounded(), 200)
+            space.windows[i].layoutHeight = max((area / aspect).squareRoot().rounded(), 200)
+            aspect = space.windows[i].aspect
+            fitBefore[id] = nil
+            if let host = hosts[id] {
+                host.bounds = CGRect(x: 0, y: 0, width: space.windows[i].layoutWidth, height: space.windows[i].layoutHeight)
+            }
+        }
+        let p = DesktopSnap.place(aspect: aspect, in: r)
+        space.windows[i].yawDeg = p.yawDeg
+        space.windows[i].pitchDeg = p.pitchDeg
+        space.windows[i].widthDeg = p.widthDeg
+        space.windows[i].distance = SpaceLayout.defaultDistance
+        AppLog.line("space: window \(space.windows[i].title) snapped to the \(z.rawValue) of the desktop")
+        return true
     }
 
     /// A window just opened or closed in Desktop mode: the web windows and PC screens are tiled again so none overlaps
@@ -672,7 +730,7 @@ final class SpaceController: ObservableObject {
     /// Moves a window (and shrinks it if need be) so it is wholly on the screen above the dock (Desktop mode).
     private func keepOnDesktop(_ id: UUID) {
         guard desktop, let i = space.index(id) else { return }
-        let (hx, hy) = view.halfFovDeg
+        let (hx, hy) = desktopHalfDeg
         FlatDesktop.keepInside(&space.windows[i], viewWidthDeg: 2 * hx, viewHeightDeg: 2 * hy, bottomDeg: view.dockReserveDeg)
     }
 

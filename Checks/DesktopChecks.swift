@@ -3,6 +3,7 @@ import Foundation
 // Desktop mode and the dock (Sources/PocketXRCore/FlatDesktop.swift, Dock.swift), 17 Dec 2026.
 
 func desktopChecks() {
+    snapChecks()
     // A window's place on the flat desktop: yaw left positive is x left, pitch up positive is y up (screen y down).
     let w = SpaceWindow(kind: .web(url: "https://example.com"), title: "A", yawDeg: 10, pitchDeg: 5, widthDeg: 32,
                         layoutWidth: 1280, layoutHeight: 800)
@@ -102,4 +103,31 @@ func desktopChecks() {
           "Pocket XR's own pages always open")
     check(Dock.pinName(title: "", url: "https://www.bbc.co.uk/news") == "bbc.co.uk", "a page with no title is pinned by its site")
     check(Dock.pinName(title: String(repeating: "x", count: 40), url: "https://a.example").count == 24, "long names are cut")
+}
+
+// Snap layouts (Windows 11 style), 18 Dec 2026.
+func snapChecks() {
+    let W = 108.0, H = 38.0, dock = 6.0
+    let a = DesktopSnap.area(widthDeg: W, heightDeg: H, bottomDeg: dock)
+    check(DesktopSnap.zone(x: 0, y: 0, widthDeg: W, heightDeg: H, bottomDeg: dock) == nil, "no snap in the middle")
+    check(DesktopSnap.zone(x: a.x0 + 1, y: 0, widthDeg: W, heightDeg: H, bottomDeg: dock) == .left, "left edge: left half")
+    check(DesktopSnap.zone(x: a.x1 - 1, y: 0, widthDeg: W, heightDeg: H, bottomDeg: dock) == .right, "right edge: right half")
+    check(DesktopSnap.zone(x: 0, y: a.y0 + 1, widthDeg: W, heightDeg: H, bottomDeg: dock) == .top, "top edge: top half")
+    check(DesktopSnap.zone(x: 0, y: a.y1 - 1, widthDeg: W, heightDeg: H, bottomDeg: dock) == .bottom, "bottom edge: bottom half")
+    check(DesktopSnap.zone(x: a.x1 - 1, y: a.y0 + 1, widthDeg: W, heightDeg: H, bottomDeg: dock) == .topRight, "top right corner")
+    check(DesktopSnap.zone(x: a.x0 + 1, y: a.y1 - 1, widthDeg: W, heightDeg: H, bottomDeg: dock) == .bottomLeft, "bottom left corner")
+    let l = DesktopSnap.left.rect(widthDeg: W, heightDeg: H, bottomDeg: dock)
+    let r = DesktopSnap.right.rect(widthDeg: W, heightDeg: H, bottomDeg: dock)
+    check(near(l.x0, a.x0) && near(r.x1, a.x1) && near(r.x0 - l.x1, FlatDesktop.gapDeg) && near(l.width, r.width), "halves split the desktop with one gap")
+    let q = DesktopSnap.bottomRight.rect(widthDeg: W, heightDeg: H, bottomDeg: dock)
+    check(near(q.y1, a.y1) && near(q.x1, a.x1) && q.width < W / 2 && q.height < H / 2, "a quarter sits in its corner above the dock")
+    // A window shaped to fill its place fits it wholly.
+    let p = DesktopSnap.place(aspect: DesktopSnap.fillAspect(l), in: l)
+    var w = SpaceWindow(kind: .web(url: "https://example.com"), title: "A", yawDeg: p.yawDeg, pitchDeg: p.pitchDeg, widthDeg: p.widthDeg,
+                        layoutWidth: 1000, layoutHeight: 1000 / DesktopSnap.fillAspect(l))
+    let wr = FlatDesktop.rect(w)
+    check(near(wr.width, l.width, 1e-6) && wr.y0 >= l.y0 - 1e-6 && wr.y1 <= l.y1 + 1e-6, "a filled window takes the whole width of its half")
+    w.layoutHeight = 1000 // a square PC screen keeps its shape and fits inside
+    let sp = DesktopSnap.place(aspect: w.aspect, in: q)
+    check(sp.widthDeg <= q.width + 1e-9 && sp.widthDeg <= q.height - 2 * FlatDesktop.controlsDeg + 1e-9, "a fixed shape fits inside its quarter")
 }

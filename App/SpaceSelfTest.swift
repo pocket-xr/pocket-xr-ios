@@ -281,7 +281,7 @@ enum SpaceSelfTest {
         AppLog.line("demo: Desktop mode \(c.desktopPinned ? "pinned in the room" : "held in the view")")
         if let w = c.space.window(a) {
             let rect = FlatDesktop.rect(w)
-            let (hx, hy) = c.view.halfFovDeg
+            let (hx, hy) = c.desktopHalfDeg
             r.desktopWindowOnScreen = rect.x0 >= -hx - 0.01 && rect.x1 <= hx + 0.01 && rect.y0 >= -hy - 0.01 && rect.y1 <= hy + 0.01
             AppLog.line(String(format: "demo: Desktop mode, the test page at %.1f to %.1f by %.1f to %.1f degrees on a %.1f by %.1f screen",
                                rect.x0, rect.x1, rect.y0, rect.y1, 2 * hx, 2 * hy))
