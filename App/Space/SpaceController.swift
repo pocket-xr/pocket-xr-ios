@@ -48,6 +48,11 @@ final class SpaceController: ObservableObject {
     private(set) var dockHover: Int?
     /// The dock is drawn: always in Desktop mode, in the Space when chosen.
     var dockShown: Bool { desktop || dockInSpace }
+    /// 18 Dec 2026, Mike: a window dropped in the Space snapped beside its neighbour, which felt like it would not move.
+    /// Off by default; Settings turns it on. (Desktop mode's snap places are separate.)
+    @Published var snapInSpace = UserDefaults.standard.bool(forKey: "space.snapWindows") {
+        didSet { UserDefaults.standard.set(snapInSpace, forKey: "space.snapWindows") }
+    }
     /// Where the Space is drawn: the glasses, or the phone's preview when no glasses are connected.
     @Published private(set) var onGlasses = false
     /// The phone explains iPhone apps (the launcher's iPhone apps tile): iOS shows no other app inside Pocket XR.
@@ -322,7 +327,7 @@ final class SpaceController: ObservableObject {
 
     func pressEnded() {
         if let id = dragging {
-            if !dropIntoSnap(id) { space.snap(id) }
+            if !dropIntoSnap(id), snapInSpace { space.snap(id) }
             changed()
         }
         dragging = nil
@@ -438,7 +443,7 @@ final class SpaceController: ObservableObject {
         heldId = nil
         if mode == .hold { mode = .none }
         if space.window(id) != nil {
-            if !dropIntoSnap(id) { space.snap(id) }
+            if !dropIntoSnap(id), snapInSpace { space.snap(id) }
             AppLog.line("space: window \(space.window(id)?.title ?? "") dropped")
         }
         changed()

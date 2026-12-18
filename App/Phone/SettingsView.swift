@@ -142,6 +142,10 @@ struct SettingsView: View {
                           subtitle: L("The dock at the bottom of the view in the Space too"),
                           isOn: Binding(get: { space.dockInSpace }, set: { space.dockInSpace = $0 }))
                 CardDivider()
+                ToggleRow(symbol: "rectangle.split.2x1", title: L("Snap windows in the Space"),
+                          subtitle: L("A dropped window lines up beside the one next to it"),
+                          isOn: Binding(get: { space.snapInSpace }, set: { space.snapInSpace = $0 }))
+                CardDivider()
                 HStack(spacing: 12) {
                     RowIcon(symbol: "rectangle.on.rectangle")
                     Text(L("Screen size")).foregroundStyle(Theme.ink)
