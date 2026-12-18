@@ -32,7 +32,14 @@ final class SpaceView: UIView {
     }
 
     /// Drawn flat: Desktop mode, or Steady mode's canvas, which the glasses hold as one flat screen.
-    var drawsFlat: Bool { flat || steady }
+    var drawsFlat: Bool { steady || (flat && !pinned) }
+
+    /// Desktop mode pinned in the room by head tracking: drawn in 3D like the Space, the windows round you as a curved
+    /// desktop, and the dock a plane at the desktop's foot. Set by the controller each frame.
+    var pinned = false
+
+    /// The desktop's own flat geometry (Desktop or Steady mode), pinned or not: sizes, tiling and the dock's places.
+    private var desktopGeometry: Bool { flat || steady }
 
     /// The dock along the bottom: always in Desktop mode, in the Space when asked for.
     let dock = DockView()
@@ -134,7 +141,9 @@ final class SpaceView: UIView {
         sideBySide = sbs
         eye.frame = sbs ? CGRect(x: 0, y: 0, width: bounds.width / 2, height: bounds.height) : bounds
         wallpaper.frame = eye.bounds
-        dock.frame = eye.bounds
+        // Bounds and centre, not frame: the dock may carry a 3D transform (Desktop mode pinned in the room).
+        dock.bounds = CGRect(origin: .zero, size: eye.bounds.size)
+        dock.center = CGPoint(x: eye.bounds.midX, y: eye.bounds.midY)
         wallpaper.contentsScale = window?.screen.scale ?? 1
         if !noticeLabel.isHidden { layoutNotice() }
         if let r = layer as? CAReplicatorLayer {
@@ -201,7 +210,7 @@ final class SpaceView: UIView {
     /// Where the pointer at [aim] is on one eye's picture, points, or nil when it is behind the head.
     func screenPoint(_ aim: SpaceAim, head: Quat) -> CGPoint? {
         let centre = CGPoint(x: eye.bounds.midX, y: eye.bounds.midY)
-        if drawsFlat {
+        if desktopGeometry {
             let k = pointsPerDeg
             let p = FlatDesktop.point(aim)
             return CGPoint(x: centre.x + CGFloat(p.x * k), y: centre.y + CGFloat(p.y * k))
@@ -227,7 +236,7 @@ final class SpaceView: UIView {
 
     /// The aim at the middle of dock item [i] (Desktop mode; the self-test).
     func aimAtDock(_ i: Int) -> SpaceAim? {
-        guard drawsFlat, let c = dock.centre(of: i) else { return nil }
+        guard desktopGeometry, let c = dock.centre(of: i) else { return nil }
         let k = pointsPerDeg
         return FlatDesktop.aim(x: Double(c.x - eye.bounds.midX) / k, y: Double(c.y - eye.bounds.midY) / k)
     }
@@ -236,7 +245,7 @@ final class SpaceView: UIView {
     /// desktop.
     var halfFovDeg: (Double, Double) {
         let b = eye.bounds
-        if drawsFlat {
+        if desktopGeometry {
             let k = pointsPerDeg
             return (Double(b.width) / 2 / k, Double(b.height) / 2 / k)
         }
@@ -268,10 +277,10 @@ final class SpaceView: UIView {
             CATransaction.commit()
             return
         }
-        if !CATransform3DIsIdentity(dock.layer.transform) { dock.layer.transform = CATransform3DIdentity }
         let pv = projection() * SpaceMath.view(head: head, eyeX: 0)
         let centre = CGPoint(x: eye.bounds.midX, y: eye.bounds.midY)
         let forward = head.rotate(SIMD3(0, 0, -1))
+        placeDock(pv: pv, forward: forward)
         // Farthest first, so nearer windows draw over them.
         let sorted = windows.sorted { $0.distance > $1.distance }
         let ids = sorted.map { $0.id }
@@ -339,17 +348,37 @@ final class SpaceView: UIView {
 }
 
 extension SpaceView {
+    /// The dock: flat in the view, or, with Desktop mode pinned in the room, a plane the desktop's size straight ahead
+    /// (yaw 0) so its bar stays at the desktop's foot in the room. Its tiles keep their places on that plane, which are
+    /// the desktop's own degrees, so the pointer finds them as on the flat desktop.
+    fileprivate func placeDock(pv: simd_float4x4, forward: SIMD3<Double>) {
+        guard flat, pinned, !dock.isHidden else {
+            if !CATransform3DIsIdentity(dock.layer.transform) { dock.layer.transform = CATransform3DIdentity }
+            return
+        }
+        // Turned well away from the desktop: hidden (Core Animation cannot clip a layer crossing the eye).
+        guard -forward.z > 0.35 else { dock.isHidden = true; return }
+        let b = eyeBounds
+        let (hx, _) = halfFovDeg
+        let p = PanelPlacement(yawDeg: 0, pitchDeg: 0, widthDeg: 2 * hx, aspect: Double(b.width / max(b.height, 1)),
+                               distance: SpaceLayout.defaultDistance)
+        let local = simd_float4x4(diagonal: SIMD4(Float(1 / max(b.width, 1)), Float(-1 / max(b.height, 1)), 1, 1))
+        let m = pv * p.modelMatrix * local
+        dock.center = CGPoint(x: b.midX, y: b.midY)
+        dock.layer.transform = CATransform3D(
+            m11: CGFloat(m.columns.0.x), m12: CGFloat(m.columns.0.y), m13: CGFloat(m.columns.0.z), m14: CGFloat(m.columns.0.w),
+            m21: CGFloat(m.columns.1.x), m22: CGFloat(m.columns.1.y), m23: CGFloat(m.columns.1.z), m24: CGFloat(m.columns.1.w),
+            m31: CGFloat(m.columns.2.x), m32: CGFloat(m.columns.2.y), m33: CGFloat(m.columns.2.z), m34: CGFloat(m.columns.2.w),
+            m41: CGFloat(m.columns.3.x), m42: CGFloat(m.columns.3.y), m43: CGFloat(m.columns.3.z), m44: CGFloat(m.columns.3.w))
+    }
+
     /// Desktop mode: every window a flat rectangle, scaled and moved, the focused one on top.
     fileprivate func drawFlat(windows: [SpaceWindow], focused: UUID?, pointer: SpaceAim, hovering: Bool) {
         let k = pointsPerDeg
         let b = eyeBounds
         let c = SpaceController.shared
-        // Pinned in the room (head tracking on glasses): the whole desktop, dock and pointer too, slides the other way
-        // from the head's turn. The pointer stays on the desktop's own places, so clicks and the dock are unchanged.
-        let look = FlatDesktop.point(SpaceAim.of(c.desktopHead.rotate(SIMD3(0, 0, -1))))
-        let shift = CGPoint(x: CGFloat(-look.x * k), y: CGFloat(-look.y * k))
-        dock.layer.transform = CATransform3DMakeTranslation(shift.x, shift.y, 0)
-        let centre = CGPoint(x: b.midX + shift.x, y: b.midY + shift.y)
+        if !CATransform3DIsIdentity(dock.layer.transform) { dock.layer.transform = CATransform3DIdentity }
+        let centre = CGPoint(x: b.midX, y: b.midY)
         let ids = FlatDesktop.order(windows, focused: focused)
         reorder(ids)
         let faded = c.space.faded
@@ -366,11 +395,11 @@ extension SpaceView {
             let visible = frame.intersects(b) && size.width > 0
             h.isHidden = !visible
             guard visible else { continue }
-            h.center = CGPoint(x: b.midX, y: b.midY)
+            h.center = centre
             let scale = frame.width / max(size.width, 1)
-            h.layer.transform = CATransform3DScale(CATransform3DMakeTranslation(frame.midX - b.midX, frame.midY - b.midY, 0), scale, scale, 1)
+            h.layer.transform = CATransform3DScale(CATransform3DMakeTranslation(frame.midX - centre.x, frame.midY - centre.y, 0), scale, scale, 1)
         }
-        wallpaperLayer.render(fovYDeg: fovYDeg, turn: c.desktopHead)
+        wallpaperLayer.render(fovYDeg: fovYDeg, turn: .identity)
         let p = FlatDesktop.point(pointer)
         let pt = CGPoint(x: centre.x + CGFloat(p.x * k), y: centre.y + CGFloat(p.y * k))
         setPointer(pt, visible: true, hovering: hovering)

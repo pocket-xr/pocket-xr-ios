@@ -177,7 +177,12 @@ final class SpaceController: ObservableObject {
     /// The Space drawn flat: Desktop mode, and Steady mode's canvas (Mike, 18 Dec 2026: drawn in 3D across the
     /// 3840 wide Ultrawide canvas, the row's outer windows came out bent and bigger towards the edges, as a wide angle
     /// lens does; the glasses hold that canvas as one flat screen, so the windows are laid flat on it).
-    var flatDrawn: Bool { desktop || steady }
+    /// Desktop mode pinned in the room is drawn in 3D like the Space (Mike, 18 Dec 2026, build 17: the flat desktop
+    /// only slid with the head, so it tilted with it, and he wants it curved round him).
+    var flatDrawn: Bool { steady || (desktop && !desktopPinned) }
+
+    /// The head's pose turns the view: the Space with head tracking, or Desktop mode pinned in the room.
+    var headTracked: Bool { tracked || desktopPinned }
 
     var tracked: Bool { !steady && !desktop && tracking.headTracking && Probe.shared.snapshot.link == .streaming }
 
@@ -186,22 +191,20 @@ final class SpaceController: ObservableObject {
     /// head tracking it is held still in the view as before.
     var desktopPinned: Bool { desktop && tracking.headTracking && Probe.shared.snapshot.link == .streaming }
 
-    /// The head's turn that moves the pinned desktop the other way (identity when it is not pinned).
-    private(set) var desktopHead = Quat.identity
 
     /// The head for the wallpaper (Android 1.6.41): the recentre's tilt taken back off, so its horizon stays level with
     /// the room's however straight ahead was set.
-    var wallpaperHead: Quat { tracked ? (Probe.shared.recentreTilt() * head).normalized : head }
+    var wallpaperHead: Quat { headTracked ? (Probe.shared.recentreTilt() * head).normalized : head }
 
     /// The view's direction (yaw, pitch).
     var viewAim: SpaceAim { SpaceAim.of(head.rotate(SIMD3(0, 0, -1))) }
 
     func tick(now: Double, period: Double, view: SpaceView) {
-        if steady || desktop {
+        view.pinned = desktopPinned
+        if flatDrawn {
             // The glasses hold the canvas, or Desktop mode draws a flat desktop: the app draws head locked.
             head = .identity
-            desktopHead = desktopPinned ? Probe.shared.drawPose(now: now, framePeriod: period, options: TrackingOptions(tracking)) : .identity
-        } else if tracked {
+        } else if headTracked {
             head = Probe.shared.drawPose(now: now, framePeriod: period, options: TrackingOptions(tracking))
         } else {
             head = Quat.aboutY(lookYawDeg * .pi / 180) * Quat.aboutX(lookPitchDeg * .pi / 180)
@@ -210,7 +213,7 @@ final class SpaceController: ObservableObject {
         // Desktop mode: the pointer reaches the screen's edge (and the dock), and pushing past it turns nothing.
         let edge = flatDrawn ? SpacePointer.edgeDeg - 0.3 : 0
         let over = pointer.keep(inside: viewAim, halfWidthDeg: hx + edge, halfHeightDeg: hy + edge)
-        if !tracked, !flatDrawn, over.yawDeg != 0 || over.pitchDeg != 0 {
+        if !headTracked, !flatDrawn, over.yawDeg != 0 || over.pitchDeg != 0 {
             // No head tracking: pushing the pointer past the edge looks that way.
             lookYawDeg = SpaceAim.wrap(lookYawDeg + over.yawDeg)
             lookPitchDeg = min(max(lookPitchDeg + over.pitchDeg, -60), 60)
@@ -782,7 +785,7 @@ final class SpaceController: ObservableObject {
     }
 
     func recentre() {
-        if tracked || desktopPinned { Probe.shared.recentre(followTilt: tracking.recentreFollowsTilt) }
+        if headTracked { Probe.shared.recentre(followTilt: tracking.recentreFollowsTilt) }
         lookYawDeg = 0
         lookPitchDeg = 0
         pointer = SpacePointer()
