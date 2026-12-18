@@ -246,19 +246,43 @@ final class SpaceView: UIView {
 
     /// The dock item under the pointer, or nil (also nil when the dock is hidden).
     func dockIndex(_ aim: SpaceAim, head: Quat) -> Int? {
-        guard !dock.isHidden, let p = screenPoint(aim, head: head) else { return nil }
+        guard !dock.isHidden, let p = dockPoint(aim, head: head) else { return nil }
         return dock.index(at: p)
+    }
+
+    /// Where [aim] meets the dock, in the dock's own points. Desktop mode pinned in the room draws the dock as a flat
+    /// plane ahead (placeDock), where a turn of the head moves the pointer by the tangent of the angle, not the angle:
+    /// 18 Dec 2026, Mike (build 19) saw a dock button light up with the pointer beside it, off by about 40 points
+    /// towards the ends of a 1920 wide dock.
+    private func dockPoint(_ aim: SpaceAim, head: Quat) -> CGPoint? {
+        guard flat, pinned else { return screenPoint(aim, head: head) }
+        let d = aim.direction
+        guard -d.z > 0.05 else { return nil }
+        let s = dockMetresPerPoint
+        let t = SpaceLayout.defaultDistance / -d.z
+        return CGPoint(x: eye.bounds.midX + CGFloat(d.x * t / s), y: eye.bounds.midY - CGFloat(d.y * t / s))
+    }
+
+    /// The pinned dock's plane: metres per point (the same plane as placeDock's).
+    private var dockMetresPerPoint: Double {
+        let (hx, _) = halfFovDeg
+        let w = 2 * SpaceLayout.defaultDistance * tan(hx * .pi / 180)
+        return w / Double(max(eye.bounds.width, 1))
     }
 
     /// The pointer is on the dock's bar (so not on a window under it).
     func onDock(_ aim: SpaceAim, head: Quat) -> Bool {
-        guard !dock.isHidden, let p = screenPoint(aim, head: head) else { return false }
+        guard !dock.isHidden, let p = dockPoint(aim, head: head) else { return false }
         return dock.covers(p)
     }
 
     /// The aim at the middle of dock item [i] (Desktop mode; the self-test).
     func aimAtDock(_ i: Int) -> SpaceAim? {
         guard desktopGeometry, let c = dock.centre(of: i) else { return nil }
+        if flat, pinned {
+            let m = dockMetresPerPoint
+            return SpaceAim.of(SIMD3(Double(c.x - eye.bounds.midX) * m, -Double(c.y - eye.bounds.midY) * m, -SpaceLayout.defaultDistance))
+        }
         let k = pointsPerDeg
         return FlatDesktop.aim(x: Double(c.x - eye.bounds.midX) / k, y: Double(c.y - eye.bounds.midY) / k)
     }

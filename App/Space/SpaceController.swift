@@ -216,6 +216,7 @@ final class SpaceController: ObservableObject {
         } else {
             head = Quat.aboutY(lookYawDeg * .pi / 180) * Quat.aboutX(lookPitchDeg * .pi / 180)
         }
+        followDesktopSize()
         let (hx, hy) = view.halfFovDeg
         // Desktop mode: the pointer reaches the screen's edge (and the dock), and pushing past it turns nothing.
         let edge = flatDrawn ? SpacePointer.edgeDeg - 0.3 : 0
@@ -620,6 +621,7 @@ final class SpaceController: ObservableObject {
     private func tileDesktop() {
         guard !space.locked else { keepAllOnDesktop(); return }
         let (hx, hy) = view.halfFovDeg
+        desktopFov = (hx, hy)
         let ids = space.windows.filter { w in
             switch w.kind {
             case .web, .pcScreen: return true
@@ -641,7 +643,30 @@ final class SpaceController: ObservableObject {
     }
 
     private func keepAllOnDesktop() {
+        desktopFov = view.halfFovDeg
         for w in space.windows { keepOnDesktop(w.id) }
+    }
+
+    /// The desktop's half size (degrees) its windows were last laid out for.
+    private var desktopFov: (Double, Double)?
+
+    /// 18 Dec 2026, Mike's build 19 log: Steady to Desktop tiled for the 3840 wide Ultrawide screen (135 degrees), and
+    /// 4 s later the glasses went back to 1920 (67.6 degrees), so the windows spilled out of the desktop's screen until
+    /// Desktop was turned off and on. A desktop that changes size is laid out again.
+    private func followDesktopSize() {
+        guard desktop else { desktopFov = nil; return }
+        let (hx, hy) = view.halfFovDeg
+        guard let f = desktopFov else { desktopFov = (hx, hy); return }
+        guard abs(f.0 - hx) > 0.5 || abs(f.1 - hy) > 0.5 else { return }
+        AppLog.line(String(format: "space: Desktop screen now %.1f by %.1f degrees (was %.1f by %.1f), laying it out again", 2 * hx, 2 * hy, 2 * f.0, 2 * f.1))
+        tileDesktop()
+    }
+
+    /// A window just opened or closed in Desktop mode: the web windows and PC screens are tiled again so none overlaps
+    /// (Mike, build 19: a new window landed on top of another). With the Space locked, a new one is only kept on the screen.
+    private func desktopWindowsChanged(_ id: UUID?) {
+        guard desktop else { return }
+        if !space.locked { tileDesktop() } else if let id { keepOnDesktop(id) }
     }
 
     /// Moves a window (and shrinks it if need be) so it is wholly on the screen above the dock (Desktop mode).
@@ -792,7 +817,15 @@ final class SpaceController: ObservableObject {
     }
 
     func recentre() {
-        if headTracked { Probe.shared.recentre(followTilt: tracking.recentreFollowsTilt) }
+        if headTracked {
+            // 18 Dec 2026, Mike (build 19): the Space's windows looked crooked even after a recenter. A recenter keeps
+            // the room's level (gravity), never the head's roll, so this logs the tilt the sensor reads at that moment:
+            // with the head held level it should read near 0.
+            let r = head.rotate(SIMD3(1, 0, 0))
+            let f = head.rotate(SIMD3(0, 0, -1))
+            AppLog.line(String(format: "space: recenter, the sensor reads the head %.1f deg up, %.1f deg rolled", asin(max(-1, min(1, f.y))) * 180 / .pi, asin(max(-1, min(1, r.y))) * 180 / .pi))
+            Probe.shared.recentre(followTilt: tracking.recentreFollowsTilt)
+        }
         lookYawDeg = 0
         lookPitchDeg = 0
         pointer = SpacePointer()
@@ -826,7 +859,7 @@ final class SpaceController: ObservableObject {
         }
         makeHost(w)
         fitIfRemembered(w.id)
-        keepOnDesktop(w.id)
+        if desktop { desktopWindowsChanged(w.id) }
         // 0.1.2: without head tracking the view turns to it (a new window can land beside the others, out of sight).
         bringFocusedIntoView()
         changed()
@@ -844,7 +877,7 @@ final class SpaceController: ObservableObject {
             return nil
         }
         makeHost(w)
-        keepOnDesktop(w.id)
+        if desktop { desktopWindowsChanged(w.id) }
         // 0.1.2: without head tracking the view turns to it (a new window can land beside the others, out of sight).
         bringFocusedIntoView()
         changed()
@@ -935,6 +968,12 @@ final class SpaceController: ObservableObject {
     }
 
     func close(_ id: UUID) {
+        let tiled: Bool
+        switch space.window(id)?.kind {
+        case .web?, .pcScreen?: tiled = true
+        default: tiled = false
+        }
+        defer { if tiled { desktopWindowsChanged(nil) } }
         if heldId == id { heldId = nil; mode = .none }
         if immersive.heroId == id { immersive.exit(now: CACurrentMediaTime()) }
         fitBefore[id] = nil
