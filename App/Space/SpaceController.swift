@@ -176,6 +176,14 @@ final class SpaceController: ObservableObject {
     /// Head tracking is drawing the Space: the glasses' sensor stream is up and tracking is switched on.
     var tracked: Bool { !steady && !desktop && tracking.headTracking && Probe.shared.snapshot.link == .streaming }
 
+    /// Desktop mode on glasses with head tracking: the flat desktop stays put in the room and the head looks round it
+    /// (Mike, 18 Dec 2026: held to the head, Desktop mode felt stuck to it). On a monitor, a TV or glasses with no
+    /// head tracking it is held still in the view as before.
+    var desktopPinned: Bool { desktop && tracking.headTracking && Probe.shared.snapshot.link == .streaming }
+
+    /// The head's turn that moves the pinned desktop the other way (identity when it is not pinned).
+    private(set) var desktopHead = Quat.identity
+
     /// The head for the wallpaper (Android 1.6.41): the recentre's tilt taken back off, so its horizon stays level with
     /// the room's however straight ahead was set.
     var wallpaperHead: Quat { tracked ? (Probe.shared.recentreTilt() * head).normalized : head }
@@ -187,6 +195,7 @@ final class SpaceController: ObservableObject {
         if steady || desktop {
             // The glasses hold the canvas, or Desktop mode draws a flat desktop: the app draws head locked.
             head = .identity
+            desktopHead = desktopPinned ? Probe.shared.drawPose(now: now, framePeriod: period, options: TrackingOptions(tracking)) : .identity
         } else if tracked {
             head = Probe.shared.drawPose(now: now, framePeriod: period, options: TrackingOptions(tracking))
         } else {
@@ -585,7 +594,9 @@ final class SpaceController: ObservableObject {
             if tile { tileDesktop() } else { keepAllOnDesktop() }
         }
         let (hx, hy) = view.halfFovDeg
-        AppLog.line(String(format: "space: Desktop mode %@, %.1f by %.1f degrees on the screen", on ? "on" : "off", 2 * hx, 2 * hy))
+        if on { recentre() }
+        AppLog.line(String(format: "space: Desktop mode %@, %.1f by %.1f degrees on the screen%@", on ? "on" : "off", 2 * hx, 2 * hy,
+                           on ? (desktopPinned ? ", pinned in the room by head tracking" : ", held in the view (no head tracking)") : ""))
         changed()
     }
 
@@ -766,7 +777,7 @@ final class SpaceController: ObservableObject {
     }
 
     func recentre() {
-        if tracked { Probe.shared.recentre(followTilt: tracking.recentreFollowsTilt) }
+        if tracked || desktopPinned { Probe.shared.recentre(followTilt: tracking.recentreFollowsTilt) }
         lookYawDeg = 0
         lookPitchDeg = 0
         pointer = SpacePointer()

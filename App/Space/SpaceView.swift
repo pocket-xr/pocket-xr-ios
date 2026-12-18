@@ -14,8 +14,16 @@ final class SpaceView: UIView {
     /// Steady mode: one wide picture across the whole display (Ultrawide's 3840 x 1080 is one canvas, not two eyes;
     /// learnt on the Mac, 16 Nov 2026).
     var steady = false {
-        didSet { setNeedsLayout() }
+        didSet {
+            // Leaving Steady mode, the glasses stay in Ultrawide for a few seconds (about 4 s on Mike's iPhone + Aura,
+            // 18 Dec 2026): its 3840 x 1080 canvas is one picture, not two eyes, so one picture is kept until the
+            // display changes size.
+            if oldValue, !steady { leftSteadyAtWidth = bounds.width }
+            if steady { leftSteadyAtWidth = nil }
+            setNeedsLayout()
+        }
     }
+    private var leftSteadyAtWidth: CGFloat?
 
     /// Desktop mode (17 Dec 2026): the windows drawn flat, as a computer's desktop, one picture, the head held
     /// still. A window's degrees become points by one scale (FlatDesktop).
@@ -117,7 +125,8 @@ final class SpaceView: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        let sbs = !steady && !flat && (forceSideBySide || GlassesOptics.isSideBySide(width: Int(bounds.width), height: Int(bounds.height)))
+        if let w = leftSteadyAtWidth, w != bounds.width { leftSteadyAtWidth = nil }
+        let sbs = !steady && !flat && (forceSideBySide || (leftSteadyAtWidth == nil && GlassesOptics.isSideBySide(width: Int(bounds.width), height: Int(bounds.height))))
         if sbs != sideBySide { AppLog.line("space: \(sbs ? "side by side" : "one picture") at \(Int(bounds.width))x\(Int(bounds.height))") }
         sideBySide = sbs
         eye.frame = sbs ? CGRect(x: 0, y: 0, width: bounds.width / 2, height: bounds.height) : bounds
@@ -256,6 +265,7 @@ final class SpaceView: UIView {
             CATransaction.commit()
             return
         }
+        if !CATransform3DIsIdentity(dock.layer.transform) { dock.layer.transform = CATransform3DIdentity }
         let pv = projection() * SpaceMath.view(head: head, eyeX: 0)
         let centre = CGPoint(x: eye.bounds.midX, y: eye.bounds.midY)
         let forward = head.rotate(SIMD3(0, 0, -1))
@@ -330,10 +340,15 @@ extension SpaceView {
     fileprivate func drawFlat(windows: [SpaceWindow], focused: UUID?, pointer: SpaceAim, hovering: Bool) {
         let k = pointsPerDeg
         let b = eyeBounds
-        let centre = CGPoint(x: b.midX, y: b.midY)
+        let c = SpaceController.shared
+        // Pinned in the room (head tracking on glasses): the whole desktop, dock and pointer too, slides the other way
+        // from the head's turn. The pointer stays on the desktop's own places, so clicks and the dock are unchanged.
+        let look = FlatDesktop.point(SpaceAim.of(c.desktopHead.rotate(SIMD3(0, 0, -1))))
+        let shift = CGPoint(x: CGFloat(-look.x * k), y: CGFloat(-look.y * k))
+        dock.layer.transform = CATransform3DMakeTranslation(shift.x, shift.y, 0)
+        let centre = CGPoint(x: b.midX + shift.x, y: b.midY + shift.y)
         let ids = FlatDesktop.order(windows, focused: focused)
         reorder(ids)
-        let c = SpaceController.shared
         let faded = c.space.faded
         let immersive = c.immersive.active
         for w in windows {
@@ -348,11 +363,11 @@ extension SpaceView {
             let visible = frame.intersects(b) && size.width > 0
             h.isHidden = !visible
             guard visible else { continue }
-            h.center = centre
+            h.center = CGPoint(x: b.midX, y: b.midY)
             let scale = frame.width / max(size.width, 1)
-            h.layer.transform = CATransform3DScale(CATransform3DMakeTranslation(frame.midX - centre.x, frame.midY - centre.y, 0), scale, scale, 1)
+            h.layer.transform = CATransform3DScale(CATransform3DMakeTranslation(frame.midX - b.midX, frame.midY - b.midY, 0), scale, scale, 1)
         }
-        wallpaperLayer.render(fovYDeg: fovYDeg, turn: .identity)
+        wallpaperLayer.render(fovYDeg: fovYDeg, turn: c.desktopHead)
         let p = FlatDesktop.point(pointer)
         let pt = CGPoint(x: centre.x + CGFloat(p.x * k), y: centre.y + CGFloat(p.y * k))
         setPointer(pt, visible: true, hovering: hovering)
