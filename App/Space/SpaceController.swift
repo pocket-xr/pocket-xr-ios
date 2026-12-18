@@ -218,6 +218,7 @@ final class SpaceController: ObservableObject {
         }
         followDesktopSize()
         view.desktopHalfXDeg = desktop ? desktopHalfDeg.0 : nil
+        view.desktopHalfYDeg = desktopPinned ? desktopHalfDeg.1 : nil
         updateSnapTarget()
         let (hx, hy) = view.halfFovDeg
         // Desktop mode: the pointer reaches the screen's edge (and the dock), and pushing past it turns nothing.
@@ -667,10 +668,12 @@ final class SpaceController: ObservableObject {
     /// 18 Dec 2026, Mike: pinned in the room, the desktop is ultrawide, wider than the view (the head looks along it),
     /// so windows can sit side by side. Held in the view (a monitor, no head tracking) it is the view's size.
     static let ultrawideScale = 1.6
+    static let pinnedHeightScale = 0.86
     var desktopHalfDeg: (Double, Double) {
         let (hx, hy) = view.halfFovDeg
         guard desktopPinned else { return (hx, hy) }
-        return (min(hx * Self.ultrawideScale, 75), hy)
+        // A little shorter than the view, so the desktop's screen shows its top and bottom (Mike's video, build 21).
+        return (min(hx * Self.ultrawideScale, 75), hy * Self.pinnedHeightScale)
     }
 
     /// The snap place under the pointer while a window is dragged in Desktop mode (Windows 11's snap layouts).

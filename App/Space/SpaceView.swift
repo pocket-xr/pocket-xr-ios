@@ -50,6 +50,20 @@ final class SpaceView: UIView {
 
     /// The pinned desktop's half width, degrees (ultrawide, wider than the view); nil out of Desktop mode.
     var desktopHalfXDeg: Double?
+    /// The pinned desktop's half height, degrees (a little shorter than the view, so its screen shows top and bottom).
+    var desktopHalfYDeg: Double?
+
+    /// Pinned, the dock's plane is turned up so its bar sits at the foot of the desktop's screen, not the view's.
+    private var dockPitchDeg: Double {
+        guard flat, pinned, let y = desktopHalfYDeg else { return 0 }
+        return max(halfFovDeg.1 - y, 0)
+    }
+
+    /// [v] turned about the x axis by [deg] (up positive, as a pitch).
+    private static func pitched(_ v: SIMD3<Double>, _ deg: Double) -> SIMD3<Double> {
+        let a = deg * .pi / 180
+        return SIMD3(v.x, v.y * cos(a) - v.z * sin(a), v.y * sin(a) + v.z * cos(a))
+    }
 
     /// Where a dragged window will snap (Desktop mode), desktop degrees; nil hides the preview.
     var snapRect: FlatDesktop.Rect?
@@ -271,7 +285,7 @@ final class SpaceView: UIView {
     /// towards the ends of a 1920 wide dock.
     private func dockPoint(_ aim: SpaceAim, head: Quat) -> CGPoint? {
         guard flat, pinned else { return screenPoint(aim, head: head) }
-        let d = aim.direction
+        let d = Self.pitched(aim.direction, -dockPitchDeg)
         guard -d.z > 0.05 else { return nil }
         let s = dockMetresPerPoint
         let t = SpaceLayout.defaultDistance / -d.z
@@ -296,7 +310,7 @@ final class SpaceView: UIView {
         guard desktopGeometry, let c = dock.centre(of: i) else { return nil }
         if flat, pinned {
             let m = dockMetresPerPoint
-            return SpaceAim.of(SIMD3(Double(c.x - eye.bounds.midX) * m, -Double(c.y - eye.bounds.midY) * m, -SpaceLayout.defaultDistance))
+            return SpaceAim.of(Self.pitched(SIMD3(Double(c.x - eye.bounds.midX) * m, -Double(c.y - eye.bounds.midY) * m, -SpaceLayout.defaultDistance), dockPitchDeg))
         }
         let k = pointsPerDeg
         return FlatDesktop.aim(x: Double(c.x - eye.bounds.midX) / k, y: Double(c.y - eye.bounds.midY) / k)
@@ -426,7 +440,7 @@ extension SpaceView {
         let b = eyeBounds
         let (hx, _) = halfFovDeg
         let aspect = Double(b.width / max(b.height, 1))
-        dock.layer.transform = plane(pv, widthDeg: 2 * hx, aspect: aspect, distance: SpaceLayout.defaultDistance, size: b.size)
+        dock.layer.transform = plane(pv, pitchDeg: dockPitchDeg, widthDeg: 2 * hx, aspect: aspect, distance: SpaceLayout.defaultDistance, size: b.size)
         placePanel(pv: pv, forward: forward)
         placeSnapPreview(pv: pv, forward: forward)
     }
@@ -437,7 +451,9 @@ extension SpaceView {
     private func placePanel(pv: simd_float4x4, forward: SIMD3<Double>) {
         let (vx, hy) = halfFovDeg
         let halfX = (desktopHalfXDeg ?? vx) + FlatDesktop.gapDeg * 2
-        let halfY = hy * 1.06
+        // 18 Dec 2026, Mike's video (build 21): the screen was as tall as the view, so it read as a dark wall with a bent
+        // top, not a screen. It is now the desktop's height plus a margin, with a light rim along its top and bottom.
+        let halfY = (desktopHalfYDeg ?? hy) + FlatDesktop.gapDeg * 1.5
         let distance = SpaceLayout.defaultDistance * 1.12
         let count = max(Int((2 * halfX / 6).rounded(.up)), 1)
         let stripDeg = 2 * halfX / Double(count)
@@ -445,8 +461,14 @@ extension SpaceView {
             for v in panelStrips { v.removeFromSuperview() }
             panelStrips = (0..<count).map { i in
                 let v = UIView(frame: CGRect(x: 0, y: 0, width: 100, height: 100))
-                v.backgroundColor = UIColor(red: 0.07, green: 0.08, blue: 0.11, alpha: 0.88)
+                v.backgroundColor = UIColor(red: 0.07, green: 0.08, blue: 0.11, alpha: 0.9)
                 v.isUserInteractionEnabled = false
+                for y in [0.0, 99.0] {
+                    let rim = CALayer()
+                    rim.frame = CGRect(x: 0, y: y, width: 100, height: 1)
+                    rim.backgroundColor = UIColor(white: 1, alpha: 0.3).cgColor
+                    v.layer.addSublayer(rim)
+                }
                 if i == 0 || i == count - 1 {
                     v.layer.cornerRadius = 6
                     v.layer.maskedCorners = i == 0 ? [.layerMinXMinYCorner, .layerMinXMaxYCorner] : [.layerMaxXMinYCorner, .layerMaxXMaxYCorner]
