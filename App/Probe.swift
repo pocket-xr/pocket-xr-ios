@@ -15,6 +15,9 @@ struct ProbeState: Codable, Equatable {
     var reports = 0
     var imuReports = 0
     var imuRateHz = 0.0
+    /// IMU reports a second since this sensor stream opened. imuRateHz is the last second only, which swings widely
+    /// on a busy machine (the CI simulator read 61 to 3098 in one-second windows of the same steady stream).
+    var imuAvgHz = 0.0
     var yawDeg = 0.0
     var pitchDeg = 0.0
     var yawMinDeg = 0.0
@@ -228,6 +231,9 @@ final class Probe: @unchecked Sendable {
         }
     }
 
+    /// How long the sensor stream may stay silent before it is taken as gone and opened again.
+    static let silentS = 2.0
+
     /// [control]: start the glasses' control link once the glasses are known (not with the Simulator's test host).
     private func read(_ fd: Int32, control: Bool) {
         let framer = ImuFramer()
@@ -238,17 +244,31 @@ final class Probe: @unchecked Sendable {
         let picked = GlassesChoice.picked
         var buf = [UInt8](repeating: 0, count: 16384)
         var windowStart = ProcessInfo.processInfo.systemUptime
+        let opened = windowStart
         var windowImu = 0
         var lastPublish = 0.0
+        var lastData = ProcessInfo.processInfo.systemUptime
         while true {
             let n = buf.withUnsafeMutableBytes { recv(fd, $0.baseAddress, $0.count, 0) }
             if n == 0 { return }
             if n < 0 {
-                if errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR { continue }
+                if errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR {
+                    // 18 Dec 2026, Mike's iPhone + Aura: the glasses' USB network came back on a new interface (en3 to
+                    // en4) and this socket went silent without closing. It waited 8 minutes for the system to give up,
+                    // with the windows stuck to the head all that time. The glasses send about 1000 reports a second,
+                    // so a silence this long means the stream is gone: it is opened again.
+                    let quiet = ProcessInfo.processInfo.systemUptime - lastData
+                    if quiet >= Self.silentS {
+                        AppLog.line(String(format: "probe: no reports for %.1f s, opening the sensor stream again", quiet))
+                        return
+                    }
+                    continue
+                }
                 AppLog.line("probe: read failed: \(String(cString: strerror(errno)))")
                 return
             }
             let now = ProcessInfo.processInfo.systemUptime
+            lastData = now
             let samples = framer.feed(Array(buf[0..<n]))
             lock.lock()
             let f = fusion
@@ -293,6 +313,7 @@ final class Probe: @unchecked Sendable {
                     $0.reports = framer.reports
                     $0.imuReports = framer.imu
                     if let r = rate { $0.imuRateHz = r }
+                    if now - opened >= 1 { $0.imuAvgHz = Double(framer.imu) / (now - opened) }
                     $0.yawDeg = yaw
                     $0.pitchDeg = pitch
                     $0.yawMinDeg = min($0.yawMinDeg, yaw)

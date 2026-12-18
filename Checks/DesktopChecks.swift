@@ -3,6 +3,7 @@ import Foundation
 // Desktop mode and the dock (Sources/PocketXRCore/FlatDesktop.swift, Dock.swift), 17 Dec 2026.
 
 func desktopChecks() {
+    snapChecks()
     // A window's place on the flat desktop: yaw left positive is x left, pitch up positive is y up (screen y down).
     let w = SpaceWindow(kind: .web(url: "https://example.com"), title: "A", yawDeg: 10, pitchDeg: 5, widthDeg: 32,
                         layoutWidth: 1280, layoutHeight: 800)
@@ -102,4 +103,31 @@ func desktopChecks() {
           "Pocket XR's own pages always open")
     check(Dock.pinName(title: "", url: "https://www.bbc.co.uk/news") == "bbc.co.uk", "a page with no title is pinned by its site")
     check(Dock.pinName(title: String(repeating: "x", count: 40), url: "https://a.example").count == 24, "long names are cut")
+}
+
+// Snap layouts (Windows 11 style), 18 Dec 2026.
+func snapChecks() {
+    let H = 38.0, dock = 6.0
+    check(DesktopSnap.columns(widthDeg: 67.6) == 2 && DesktopSnap.columns(widthDeg: 108.1) == 3, "two columns in the view, three on the ultrawide")
+    let W = 108.1
+    let a = DesktopSnap.area(widthDeg: W, heightDeg: H, bottomDeg: dock)
+    check(DesktopSnap.zone(x: a.x0 + 1, y: 0, widthDeg: W, heightDeg: H, bottomDeg: dock)?.column == 0, "the left end: the left third")
+    check(DesktopSnap.zone(x: 0, y: a.y0 + 1, widthDeg: W, heightDeg: H, bottomDeg: dock)?.column == 1, "the middle, near the top: the middle third")
+    check(DesktopSnap.zone(x: a.x1 + 20, y: 0, widthDeg: W, heightDeg: H, bottomDeg: dock)?.column == 2, "past the right end: the right third")
+    check(DesktopSnap.zone(x: 0, y: a.y1 + 4, widthDeg: W, heightDeg: H, bottomDeg: dock) == nil, "over the dock: no snap")
+    let l = DesktopSnap(column: 0, columns: 3).rect(widthDeg: W, heightDeg: H, bottomDeg: dock)
+    let m = DesktopSnap(column: 1, columns: 3).rect(widthDeg: W, heightDeg: H, bottomDeg: dock)
+    let r = DesktopSnap(column: 2, columns: 3).rect(widthDeg: W, heightDeg: H, bottomDeg: dock)
+    check(near(l.x0, a.x0) && near(r.x1, a.x1) && near(m.x0 - l.x1, FlatDesktop.gapDeg) && near(l.width, m.width) && near(m.width, r.width),
+          "thirds split the desktop with one gap between")
+    check(near(l.y0, a.y0) && near(l.y1, a.y1), "a column is the desktop's full height above the dock")
+    let fa = DesktopSnap.fillAspect(l)
+    check(fa > 1 && fa < 2, "a third's page is a normal page shape, not a strip")
+    let p = DesktopSnap.place(aspect: fa, in: l)
+    let w = SpaceWindow(kind: .web(url: "https://example.com"), title: "A", yawDeg: p.yawDeg, pitchDeg: p.pitchDeg, widthDeg: p.widthDeg,
+                        layoutWidth: 1000, layoutHeight: 1000 / fa)
+    let wr = FlatDesktop.rect(w)
+    check(near(wr.width, l.width, 1e-6) && wr.y0 >= l.y0 - 1e-6 && wr.y1 <= l.y1 + 1e-6, "a filled window takes its column's whole width")
+    let sp = DesktopSnap.place(aspect: 16.0 / 9.0, in: m)
+    check(sp.widthDeg <= m.width + 1e-9, "a fixed shape fits inside its column")
 }

@@ -161,7 +161,9 @@ jobs:
           set -euo pipefail
           jq . out/selftest.json | head -60
           jq -e '.probe.link == "streaming"' out/selftest.json
-          jq -e '.probe.imuRateHz > 800' out/selftest.json
+          # The whole stream's average, not the last second's rate, which swings on a busy runner.
+          jq '.probe | {imuRateHz, imuAvgHz}' out/selftest.json
+          jq -e '.probe.imuAvgHz > 800' out/selftest.json
           jq -e '(.probe.yawMaxDeg - .probe.yawMinDeg) > 10' out/selftest.json
           jq . out/space.json
           jq -e '.done and (.errors | length == 0)' out/space.json

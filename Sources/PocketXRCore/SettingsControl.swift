@@ -408,6 +408,9 @@ public final class SettingsControl: @unchecked Sendable {
             if st.stereo == 1 && weSet3D {
                 if setAndCheck("2D (3D turned off)", get: ControlWire.stereoGet, want: 0, { try ControlWire.stereoSetFrame($0, sbs: false) }) {
                     weSet3D = false
+                    // The app can want 3D again later (iOS: back from Desktop mode to the Space): ask afresh then.
+                    sbsTriesUsed = 0
+                    sbsFirstAt = nil
                 }
             }
             return

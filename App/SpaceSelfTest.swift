@@ -93,7 +93,8 @@ enum SpaceSelfTest {
     private static func aimElement(_ c: SpaceController, _ id: UUID, _ web: WKWebView, _ element: String, _ r: inout Results) async -> Bool {
         guard let host = c.host(id) else { r.errors.append("no host"); return false }
         var xy: [Double]?
-        for _ in 0..<10 {
+        // Up to 9 s: on a busy CI runner the first page has taken longer than 3 s to run its script (18 Dec 2026).
+        for _ in 0..<30 {
             let raw = await js(web, "typeof __pxrRect === 'function' ? __pxrRect('\(element)') : 'not ready'")
             if let a = raw as? [NSNumber], a.count == 2 { xy = a.map { $0.doubleValue }; break }
             AppLog.line("demo: rect for \(element): \(String(describing: raw))")
@@ -275,10 +276,13 @@ enum SpaceSelfTest {
         c.view.layoutIfNeeded()
         await wait(0.5)
         r.desktopOnePicture = c.view.flat && !c.view.sideBySide
-        r.desktopHeadLocked = c.head == Quat.identity
+        // Head held still in the view, or (18 Dec 2026) with the test host's sensor stream up, Desktop mode pinned in
+        // the room and drawn from the head as the Space is.
+        r.desktopHeadLocked = c.desktopPinned ? c.view.pinned && !c.flatDrawn : c.head == Quat.identity
+        AppLog.line("demo: Desktop mode \(c.desktopPinned ? "pinned in the room" : "held in the view")")
         if let w = c.space.window(a) {
             let rect = FlatDesktop.rect(w)
-            let (hx, hy) = c.view.halfFovDeg
+            let (hx, hy) = c.desktopHalfDeg
             r.desktopWindowOnScreen = rect.x0 >= -hx - 0.01 && rect.x1 <= hx + 0.01 && rect.y0 >= -hy - 0.01 && rect.y1 <= hy + 0.01
             AppLog.line(String(format: "demo: Desktop mode, the test page at %.1f to %.1f by %.1f to %.1f degrees on a %.1f by %.1f screen",
                                rect.x0, rect.x1, rect.y0, rect.y1, 2 * hx, 2 * hy))

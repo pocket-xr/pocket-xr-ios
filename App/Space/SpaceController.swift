@@ -48,6 +48,11 @@ final class SpaceController: ObservableObject {
     private(set) var dockHover: Int?
     /// The dock is drawn: always in Desktop mode, in the Space when chosen.
     var dockShown: Bool { desktop || dockInSpace }
+    /// 18 Dec 2026, Mike: a window dropped in the Space snapped beside its neighbour, which felt like it would not move.
+    /// Off by default; Settings turns it on. (Desktop mode's snap places are separate.)
+    @Published var snapInSpace = UserDefaults.standard.bool(forKey: "space.snapWindows") {
+        didSet { UserDefaults.standard.set(snapInSpace, forKey: "space.snapWindows") }
+    }
     /// Where the Space is drawn: the glasses, or the phone's preview when no glasses are connected.
     @Published private(set) var onGlasses = false
     /// The phone explains iPhone apps (the launcher's iPhone apps tile): iOS shows no other app inside Pocket XR.
@@ -174,29 +179,64 @@ final class SpaceController: ObservableObject {
     // MARK: Each frame
 
     /// Head tracking is drawing the Space: the glasses' sensor stream is up and tracking is switched on.
+    /// The Space drawn flat: Desktop mode, and Steady mode's canvas (Mike, 18 Dec 2026: drawn in 3D across the
+    /// 3840 wide Ultrawide canvas, the row's outer windows came out bent and bigger towards the edges, as a wide angle
+    /// lens does; the glasses hold that canvas as one flat screen, so the windows are laid flat on it).
+    /// Desktop mode pinned in the room is drawn in 3D like the Space (Mike, 18 Dec 2026, build 17: the flat desktop
+    /// only slid with the head, so it tilted with it, and he wants it curved round him).
+    var flatDrawn: Bool { steady || (desktop && !desktopPinned) }
+
+    /// 18 Dec 2026, Mike saw the Space jitter with head tracking on an iPhone + Aura: every 10 s of head-tracked
+    /// drawing logs its frames, late frames and how far the head turned between frames, to tell a drawing stall from
+    /// a shaky pose.
+    private var frameStats = FrameStats()
+
+    /// The head's pose turns the view: the Space with head tracking, or Desktop mode pinned in the room.
+    var headTracked: Bool { tracked || desktopPinned }
+
     var tracked: Bool { !steady && !desktop && tracking.headTracking && Probe.shared.snapshot.link == .streaming }
+
+    /// Desktop mode on glasses with head tracking: the flat desktop stays put in the room and the head looks round it
+    /// (Mike, 18 Dec 2026: held to the head, Desktop mode felt stuck to it). On a monitor, a TV or glasses with no
+    /// head tracking it is held still in the view as before.
+    var desktopPinned: Bool { desktop && tracking.headTracking && Probe.shared.snapshot.link == .streaming }
+
 
     /// The head for the wallpaper (Android 1.6.41): the recentre's tilt taken back off, so its horizon stays level with
     /// the room's however straight ahead was set.
-    var wallpaperHead: Quat { tracked ? (Probe.shared.recentreTilt() * head).normalized : head }
+    var wallpaperHead: Quat { headTracked ? (Probe.shared.recentreTilt() * head).normalized : head }
 
     /// The view's direction (yaw, pitch).
     var viewAim: SpaceAim { SpaceAim.of(head.rotate(SIMD3(0, 0, -1))) }
 
     func tick(now: Double, period: Double, view: SpaceView) {
-        if steady || desktop {
+        view.pinned = desktopPinned
+        // Full SBS (per-window depth) in the Space; Desktop and Steady are one flat picture in 2D.
+        let stereo = !desktop && !steady
+        if stereo != SpaceStereo.wanted {
+            SpaceStereo.wanted = stereo
+            AppLog.line("space: asking the glasses for \(stereo ? "3D side by side (per-window depth)" : "2D")")
+            GlassesControl.shared.apply()
+        }
+        if flatDrawn {
             // The glasses hold the canvas, or Desktop mode draws a flat desktop: the app draws head locked.
             head = .identity
-        } else if tracked {
+        } else if headTracked {
+            let before = head
             head = Probe.shared.drawPose(now: now, framePeriod: period, options: TrackingOptions(tracking))
+            frameStats.add(now: now, period: period, stepDeg: FrameStats.angleDeg(before, head))
         } else {
             head = Quat.aboutY(lookYawDeg * .pi / 180) * Quat.aboutX(lookPitchDeg * .pi / 180)
         }
+        followDesktopSize()
+        view.desktopHalfXDeg = desktop ? desktopHalfDeg.0 : nil
+        view.desktopHalfYDeg = desktopPinned ? desktopHalfDeg.1 : nil
+        updateSnapTarget()
         let (hx, hy) = view.halfFovDeg
         // Desktop mode: the pointer reaches the screen's edge (and the dock), and pushing past it turns nothing.
-        let edge = desktop ? SpacePointer.edgeDeg - 0.3 : 0
+        let edge = flatDrawn ? SpacePointer.edgeDeg - 0.3 : 0
         let over = pointer.keep(inside: viewAim, halfWidthDeg: hx + edge, halfHeightDeg: hy + edge)
-        if !tracked, !desktop, over.yawDeg != 0 || over.pitchDeg != 0 {
+        if !headTracked, !flatDrawn, over.yawDeg != 0 || over.pitchDeg != 0 {
             // No head tracking: pushing the pointer past the edge looks that way.
             lookYawDeg = SpaceAim.wrap(lookYawDeg + over.yawDeg)
             lookPitchDeg = min(max(lookPitchDeg + over.pitchDeg, -60), 60)
@@ -206,7 +246,7 @@ final class SpaceController: ObservableObject {
         if dockShown, view.onDock(pointer.aim, head: head) {
             hover = nil
         } else {
-            hover = desktop ? FlatDesktop.hit(space, pointer.aim) : space.hitWithControls(pointer.aim)
+            hover = flatDrawn ? FlatDesktop.hit(space, pointer.aim) : space.hitWithControls(pointer.aim)
         }
         pointerDistance = hover?.distance ?? SpaceLayout.defaultDistance
         if pointerMoved, let h = hover, h.control == nil, now - lastHoverSent > 0.05, let host = hosts[h.id] {
@@ -287,7 +327,7 @@ final class SpaceController: ObservableObject {
 
     func pressEnded() {
         if let id = dragging {
-            space.snap(id)
+            if !dropIntoSnap(id), snapInSpace { space.snap(id) }
             changed()
         }
         dragging = nil
@@ -323,7 +363,9 @@ final class SpaceController: ObservableObject {
         if mode == .hold {
             // Two fingers up push the held window away, down pull it closer (Android's held window).
             guard !pinching, let id = heldId, abs(dy) > abs(dx), let before = space.window(id)?.distance else { return }
-            space.push(id, steps: dy / 120)
+            // 18 Dec 2026, Mike (Full SBS): a two-finger swipe moved the window only a little; four times as far now
+            // (a swipe of about 200 points takes it about 2.5 times farther or nearer).
+            space.push(id, steps: dy / 30)
             if let after = space.window(id)?.distance, after != before {
                 hosts[id]?.showGuide(L(after > before ? "FARTHER" : "CLOSER"), now: CACurrentMediaTime())
             }
@@ -403,7 +445,7 @@ final class SpaceController: ObservableObject {
         heldId = nil
         if mode == .hold { mode = .none }
         if space.window(id) != nil {
-            space.snap(id)
+            if !dropIntoSnap(id), snapInSpace { space.snap(id) }
             AppLog.line("space: window \(space.window(id)?.title ?? "") dropped")
         }
         changed()
@@ -542,6 +584,7 @@ final class SpaceController: ObservableObject {
     func setSteady(_ on: Bool) {
         guard on != steady else { return }
         if on, desktop { setDesktop(false) }
+        rememberLayout(layoutMode)
         steady = on
         view.steady = on
         GlassesControl.shared.setSteady(on)
@@ -549,8 +592,10 @@ final class SpaceController: ObservableObject {
             lookYawDeg = 0
             lookPitchDeg = 0
             pointer = SpacePointer()
-            // The windows in a row in front, as Android's Steady mode lines them up.
-            arrange(.row)
+            // Steady's own layout from last time, or the windows in a row in front, as Android's Steady mode lines them up.
+            if !restoreLayout("steady") { arrange(.row) }
+        } else {
+            restoreLayout("space")
         }
         AppLog.line("space: Steady mode \(on ? "on" : "off")\(GlassesControl.shared.linked ? "" : " (no control link: drawing only)")")
         changed()
@@ -575,6 +620,7 @@ final class SpaceController: ObservableObject {
     func setDesktop(_ on: Bool, tile: Bool = true) {
         guard on != desktop else { return }
         if on, steady { setSteady(false) }
+        rememberLayout(layoutMode)
         desktop = on
         view.flat = on
         view.layoutIfNeeded()
@@ -582,18 +628,112 @@ final class SpaceController: ObservableObject {
         lookPitchDeg = 0
         pointer = SpacePointer()
         if on {
-            if tile { tileDesktop() } else { keepAllOnDesktop() }
+            if !tile {
+                keepAllOnDesktop()
+            } else if !restoreDesktopLayout() {
+                tileDesktop()
+            }
+        } else {
+            restoreLayout("space")
         }
         let (hx, hy) = view.halfFovDeg
-        AppLog.line(String(format: "space: Desktop mode %@, %.1f by %.1f degrees on the screen", on ? "on" : "off", 2 * hx, 2 * hy))
+        if on { recentre() }
+        AppLog.line(String(format: "space: Desktop mode %@, %.1f by %.1f degrees on the screen%@", on ? "on" : "off", 2 * hx, 2 * hy,
+                           on ? (desktopPinned ? ", pinned in the room by head tracking" : ", held in the view (no head tracking)") : ""))
         changed()
+    }
+
+    // MARK: Each mode's own layout (18 Dec 2026)
+
+    /// Mike (build 23): going back to Desktop mode should put the windows back in the grid they had there, and going
+    /// back to the Space (or Steady) should put them back where they floated. Each mode keeps its own places for the
+    /// web windows and PC screens, kept between launches.
+    struct ModePlacement: Codable {
+        var yawDeg: Double
+        var pitchDeg: Double
+        var widthDeg: Double
+        var distance: Double
+        var curve: Double
+        var layoutWidth: Double
+        var layoutHeight: Double
+    }
+
+    private static let modeLayoutsKey = "space.modeLayouts.v1"
+    private static let desktopLayoutFovKey = "space.desktopLayoutFov.v1"
+    private var modeLayouts: [String: [String: ModePlacement]] = {
+        guard let d = UserDefaults.standard.data(forKey: SpaceController.modeLayoutsKey),
+              let m = try? JSONDecoder().decode([String: [String: ModePlacement]].self, from: d) else { return [:] }
+        return m
+    }()
+
+    /// The mode whose layout the windows show now.
+    private var layoutMode: String { desktop ? "desktop" : steady ? "steady" : "space" }
+
+    private static func laidOut(_ w: SpaceWindow) -> Bool {
+        switch w.kind {
+        case .web, .pcScreen: return true
+        default: return false
+        }
+    }
+
+    /// Keeps where the web windows and PC screens are now as [mode]'s layout.
+    private func rememberLayout(_ mode: String) {
+        var d = [String: ModePlacement]()
+        for w in space.windows where Self.laidOut(w) {
+            d[w.id.uuidString] = ModePlacement(yawDeg: w.yawDeg, pitchDeg: w.pitchDeg, widthDeg: w.widthDeg, distance: w.distance,
+                                               curve: w.curve, layoutWidth: w.layoutWidth, layoutHeight: w.layoutHeight)
+        }
+        modeLayouts[mode] = d
+        if mode == "desktop", let f = desktopFov {
+            UserDefaults.standard.set([f.0, f.1], forKey: Self.desktopLayoutFovKey)
+        }
+        if let data = try? JSONEncoder().encode(modeLayouts) { UserDefaults.standard.set(data, forKey: Self.modeLayoutsKey) }
+        AppLog.line("space: \(mode) layout kept, \(d.count) windows")
+    }
+
+    /// Puts the web windows and PC screens back where [mode] last had them. True when every one had a place there.
+    @discardableResult
+    private func restoreLayout(_ mode: String) -> Bool {
+        guard !space.locked, let d = modeLayouts[mode], !d.isEmpty else { return false }
+        var all = true, moved = 0
+        for i in space.windows.indices where Self.laidOut(space.windows[i]) {
+            let id = space.windows[i].id
+            guard let p = d[id.uuidString] else { all = false; continue }
+            let reshaped = p.layoutWidth != space.windows[i].layoutWidth || p.layoutHeight != space.windows[i].layoutHeight
+            space.windows[i].yawDeg = p.yawDeg
+            space.windows[i].pitchDeg = p.pitchDeg
+            space.windows[i].widthDeg = p.widthDeg
+            space.windows[i].distance = p.distance
+            space.windows[i].curve = p.curve
+            space.windows[i].layoutWidth = p.layoutWidth
+            space.windows[i].layoutHeight = p.layoutHeight
+            if reshaped, let host = hosts[id] {
+                fitBefore[id] = nil
+                host.bounds = CGRect(x: 0, y: 0, width: p.layoutWidth, height: p.layoutHeight)
+            }
+            moved += 1
+        }
+        AppLog.line("space: \(mode) layout put back, \(moved) windows\(all ? "" : ", some had no place there")")
+        changed()
+        return all && moved > 0
+    }
+
+    /// Desktop mode's own grid, when it was laid out for a desktop this size and every window has a place in it.
+    private func restoreDesktopLayout() -> Bool {
+        let (hx, hy) = desktopHalfDeg
+        guard let f = UserDefaults.standard.array(forKey: Self.desktopLayoutFovKey) as? [Double], f.count == 2,
+              abs(f[0] - hx) < 0.5, abs(f[1] - hy) < 0.5 else { return false }
+        guard restoreLayout("desktop") else { return false }
+        keepAllOnDesktop()
+        return true
     }
 
     /// The web windows and PC screens tiled over the desktop above the dock; the launcher and Control Center kept
     /// on the screen.
     private func tileDesktop() {
         guard !space.locked else { keepAllOnDesktop(); return }
-        let (hx, hy) = view.halfFovDeg
+        let (hx, hy) = desktopHalfDeg
+        desktopFov = (hx, hy)
         let ids = space.windows.filter { w in
             switch w.kind {
             case .web, .pcScreen: return true
@@ -615,13 +755,101 @@ final class SpaceController: ObservableObject {
     }
 
     private func keepAllOnDesktop() {
+        desktopFov = desktopHalfDeg
         for w in space.windows { keepOnDesktop(w.id) }
+    }
+
+    /// The desktop's half size (degrees) its windows were last laid out for.
+    private var desktopFov: (Double, Double)?
+
+    /// 18 Dec 2026, Mike's build 19 log: Steady to Desktop tiled for the 3840 wide Ultrawide screen (135 degrees), and
+    /// 4 s later the glasses went back to 1920 (67.6 degrees), so the windows spilled out of the desktop's screen until
+    /// Desktop was turned off and on. A desktop that changes size is laid out again.
+    private func followDesktopSize() {
+        guard desktop else { desktopFov = nil; return }
+        let (hx, hy) = desktopHalfDeg
+        guard let f = desktopFov else { desktopFov = (hx, hy); return }
+        guard abs(f.0 - hx) > 0.5 || abs(f.1 - hy) > 0.5 else { return }
+        if restoreDesktopLayout() {
+            AppLog.line(String(format: "space: Desktop screen now %.1f by %.1f degrees, its own layout for that size put back", 2 * hx, 2 * hy))
+            return
+        }
+        AppLog.line(String(format: "space: Desktop screen now %.1f by %.1f degrees (was %.1f by %.1f), laying it out again", 2 * hx, 2 * hy, 2 * f.0, 2 * f.1))
+        tileDesktop()
+    }
+
+    /// 18 Dec 2026, Mike: pinned in the room, the desktop is ultrawide, wider than the view (the head looks along it),
+    /// so windows can sit side by side. Held in the view (a monitor, no head tracking) it is the view's size.
+    static let ultrawideScale = 1.6
+    static let pinnedHeightScale = 0.86
+    var desktopHalfDeg: (Double, Double) {
+        let (hx, hy) = view.halfFovDeg
+        guard desktopPinned else { return (hx, hy) }
+        // A little shorter than the view, so the desktop's screen shows its top and bottom (Mike's video, build 21).
+        return (min(hx * Self.ultrawideScale, 75), hy * Self.pinnedHeightScale)
+    }
+
+    /// The snap place under the pointer while a window is dragged in Desktop mode (Windows 11's snap layouts).
+    private(set) var snapTarget: DesktopSnap?
+
+    private func updateSnapTarget() {
+        let id = heldId ?? dragging
+        guard desktop, !space.locked, id != nil else {
+            snapTarget = nil
+            view.snapRect = nil
+            return
+        }
+        let (hx, hy) = desktopHalfDeg
+        let p = FlatDesktop.point(pointer.aim)
+        let z = DesktopSnap.zone(x: p.x, y: p.y, widthDeg: 2 * hx, heightDeg: 2 * hy, bottomDeg: view.dockReserveDeg)
+        if z != snapTarget, let z {
+            AppLog.line(String(format: "space: snap shows the %@ (pointer at %.1f, %.1f on a %.1f by %.1f desktop)", z.name, p.x, p.y, 2 * hx, 2 * hy))
+        }
+        snapTarget = z
+        view.snapRect = z?.rect(widthDeg: 2 * hx, heightDeg: 2 * hy, bottomDeg: view.dockReserveDeg)
+    }
+
+    /// Drops [id] into the snap place under the pointer. A web window takes the place's shape and fills it; a PC
+    /// screen keeps its shape and is centred in it. True when it snapped.
+    private func dropIntoSnap(_ id: UUID) -> Bool {
+        defer { snapTarget = nil; view.snapRect = nil }
+        guard desktop, !space.locked, let z = snapTarget, let i = space.index(id) else { return false }
+        let (hx, hy) = desktopHalfDeg
+        let r = z.rect(widthDeg: 2 * hx, heightDeg: 2 * hy, bottomDeg: view.dockReserveDeg)
+        var aspect = space.windows[i].aspect
+        if case .web = space.windows[i].kind {
+            // The page's area in points stays about the same; its shape becomes the place's.
+            let w = space.windows[i]
+            let area = w.layoutWidth * w.layoutHeight
+            aspect = DesktopSnap.fillAspect(r)
+            space.windows[i].layoutWidth = max((area * aspect).squareRoot().rounded(), 200)
+            space.windows[i].layoutHeight = max((area / aspect).squareRoot().rounded(), 200)
+            aspect = space.windows[i].aspect
+            fitBefore[id] = nil
+            if let host = hosts[id] {
+                host.bounds = CGRect(x: 0, y: 0, width: space.windows[i].layoutWidth, height: space.windows[i].layoutHeight)
+            }
+        }
+        let p = DesktopSnap.place(aspect: aspect, in: r)
+        space.windows[i].yawDeg = p.yawDeg
+        space.windows[i].pitchDeg = p.pitchDeg
+        space.windows[i].widthDeg = p.widthDeg
+        space.windows[i].distance = SpaceLayout.defaultDistance
+        AppLog.line("space: window \(space.windows[i].title) snapped to the \(z.name) of the desktop")
+        return true
+    }
+
+    /// A window just opened or closed in Desktop mode: the web windows and PC screens are tiled again so none overlaps
+    /// (Mike, build 19: a new window landed on top of another). With the Space locked, a new one is only kept on the screen.
+    private func desktopWindowsChanged(_ id: UUID?) {
+        guard desktop else { return }
+        if !space.locked { tileDesktop() } else if let id { keepOnDesktop(id) }
     }
 
     /// Moves a window (and shrinks it if need be) so it is wholly on the screen above the dock (Desktop mode).
     private func keepOnDesktop(_ id: UUID) {
         guard desktop, let i = space.index(id) else { return }
-        let (hx, hy) = view.halfFovDeg
+        let (hx, hy) = desktopHalfDeg
         FlatDesktop.keepInside(&space.windows[i], viewWidthDeg: 2 * hx, viewHeightDeg: 2 * hy, bottomDeg: view.dockReserveDeg)
     }
 
@@ -766,7 +994,15 @@ final class SpaceController: ObservableObject {
     }
 
     func recentre() {
-        if tracked { Probe.shared.recentre(followTilt: tracking.recentreFollowsTilt) }
+        if headTracked {
+            // 18 Dec 2026, Mike (build 19): the Space's windows looked crooked even after a recenter. A recenter keeps
+            // the room's level (gravity), never the head's roll, so this logs the tilt the sensor reads at that moment:
+            // with the head held level it should read near 0.
+            let r = head.rotate(SIMD3(1, 0, 0))
+            let f = head.rotate(SIMD3(0, 0, -1))
+            AppLog.line(String(format: "space: recenter, the sensor reads the head %.1f deg up, %.1f deg rolled", asin(max(-1, min(1, f.y))) * 180 / .pi, asin(max(-1, min(1, r.y))) * 180 / .pi))
+            Probe.shared.recentre(followTilt: tracking.recentreFollowsTilt)
+        }
         lookYawDeg = 0
         lookPitchDeg = 0
         pointer = SpacePointer()
@@ -800,7 +1036,7 @@ final class SpaceController: ObservableObject {
         }
         makeHost(w)
         fitIfRemembered(w.id)
-        keepOnDesktop(w.id)
+        if desktop { desktopWindowsChanged(w.id) }
         // 0.1.2: without head tracking the view turns to it (a new window can land beside the others, out of sight).
         bringFocusedIntoView()
         changed()
@@ -818,7 +1054,7 @@ final class SpaceController: ObservableObject {
             return nil
         }
         makeHost(w)
-        keepOnDesktop(w.id)
+        if desktop { desktopWindowsChanged(w.id) }
         // 0.1.2: without head tracking the view turns to it (a new window can land beside the others, out of sight).
         bringFocusedIntoView()
         changed()
@@ -909,6 +1145,12 @@ final class SpaceController: ObservableObject {
     }
 
     func close(_ id: UUID) {
+        let tiled: Bool
+        switch space.window(id)?.kind {
+        case .web?, .pcScreen?: tiled = true
+        default: tiled = false
+        }
+        defer { if tiled { desktopWindowsChanged(nil) } }
         if heldId == id { heldId = nil; mode = .none }
         if immersive.heroId == id { immersive.exit(now: CACurrentMediaTime()) }
         fitBefore[id] = nil
@@ -1076,7 +1318,7 @@ final class SpaceController: ObservableObject {
     /// Points the pointer at [u], [v] on a window (the self-test).
     func aim(at id: UUID, u: Double, v: Double) {
         dockHover = nil
-        if desktop, let w = space.window(id) {
+        if flatDrawn, let w = space.window(id) {
             pointer.aim = FlatDesktop.aim(on: w, u: u, v: v)
             hover = FlatDesktop.hit(space, pointer.aim)
             return
@@ -1128,5 +1370,40 @@ final class SpaceController: ObservableObject {
         if s.steady == true { DispatchQueue.main.async { self.setSteady(true) } }
         // Desktop mode too, with the windows where they were left.
         if s.desktop == true { DispatchQueue.main.async { self.setDesktop(true, tile: false) } }
+    }
+}
+
+/// Ten seconds of head-tracked frames, for the log.
+struct FrameStats {
+    /// The turn between two poses, degrees.
+    static func angleDeg(_ a: Quat, _ b: Quat) -> Double {
+        let d = min(1, abs(a.w * b.w + a.x * b.x + a.y * b.y + a.z * b.z))
+        return 2 * acos(d) * 180 / .pi
+    }
+
+    private var start = 0.0
+    private var last = 0.0
+    private var frames = 0
+    private var late = 0
+    private var maxGapMs = 0.0
+    private var steps = [Double]()
+
+    mutating func add(now: Double, period: Double, stepDeg: Double) {
+        if start == 0 || now - last > 1 { self = FrameStats(); start = now; last = now; return }
+        let gap = now - last
+        last = now
+        frames += 1
+        if gap > period * 1.5 { late += 1 }
+        maxGapMs = max(maxGapMs, gap * 1000)
+        steps.append(stepDeg)
+        guard now - start >= 10 else { return }
+        let sorted = steps.sorted()
+        let median = sorted[sorted.count / 2]
+        let p99 = sorted[min(sorted.count - 1, sorted.count * 99 / 100)]
+        AppLog.line(String(format: "space: frames %.0f s: %d (%.0f/s, period %.1f ms), late %d, longest gap %.0f ms; head step median %.3f, 99%% %.3f, max %.3f deg",
+                           now - start, frames, Double(frames) / (now - start), period * 1000, late, maxGapMs, median, p99, sorted.last ?? 0))
+        self = FrameStats()
+        start = now
+        self.last = now
     }
 }
