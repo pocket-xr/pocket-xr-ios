@@ -1,17 +1,18 @@
 # Pocket XR for iPhone and iPad
 
-In public testing on TestFlight, not yet on the App Store. Testers have tried it with the XREAL One on an iPad
-(25 November 2026) and an iPhone (6 December 2026); other glasses are not yet tried. Expect bugs. The plan, with every
-Android feature and what iOS can match, is in [docs/PLAN.md](docs/PLAN.md). What has and has not been proven is in
-[docs/STATUS.md](docs/STATUS.md).
+On the [App Store](https://apps.apple.com/app/pocket-xr/id6837884413) since 19 December 2026 (0.2.5). Testers have
+tried it with the XREAL One on an iPad (25 November 2026) and an iPhone (6 December 2026), and Mike with the XREAL Aura
+on an iPhone; other glasses are not yet tried. The plan, with every Android feature and what iOS can match, is in
+[docs/PLAN.md](docs/PLAN.md). What has and has not been proven is in [docs/STATUS.md](docs/STATUS.md).
 
 ## Try it
 
 You need an iPhone 15 or later or an iPad with USB-C, and XR glasses that plug into it.
 
-1. Install [TestFlight](https://apps.apple.com/app/testflight/id899247664) from the App Store.
-2. Open https://testflight.apple.com/join/21A8RKKN and tap Install.
-3. Open Pocket XR and plug in your glasses.
+1. Get [Pocket XR on the App Store](https://apps.apple.com/app/pocket-xr/id6837884413).
+2. Open Pocket XR and plug in your glasses.
+
+If you joined the TestFlight test, install the App Store version instead. It replaces the test build.
 
 If something is off, tap the gear and then Send logs to Mike, or
 [open an issue](https://github.com/pocket-xr/pocket-xr-ios/issues).
