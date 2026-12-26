@@ -315,7 +315,11 @@ struct SetupCheckView: View {
             return ["iOS does not let apps read the Air family's motion sensor, so there is no head tracking on iPhone.",
                     "The windows stay in front of you; drag the pointer to the edge of the view to look around."]
         case "beast":
-            return ["iOS does not let apps read the Beast's motion sensor. Use the Beast's own 3DoF hold and turn on Steady mode in Pocket XR."]
+            // 26 Dec 2026: the buttons as VITURE's own Beast page gives them. Not tried on a Beast with an iPhone.
+            return ["iOS does not let apps read the Beast's motion sensor, so the glasses hold the picture still instead of Pocket XR.",
+                    "Press R1 on the glasses until they are in Anchor mode. Hold R1 to recenter.",
+                    "Turn on Steady mode in Pocket XR. Your windows line up on the one screen the glasses hold.",
+                    "For a wider screen, hold L+ on the glasses, pick UltraWide and press L1. Stay in Steady or Desktop mode, as Space mode draws a screen that wide as two pictures for 3D."]
         case "viture":
             // VITURE confirmed on 14 Dec 2026 that it has no iOS SDK and no way for apps to read head tracking on iOS.
             return ["VITURE glasses show the Space as a fixed screen on iPhone and iPad, with no head tracking. iOS does not let apps read their motion sensor, and VITURE has no iOS kit for it.",

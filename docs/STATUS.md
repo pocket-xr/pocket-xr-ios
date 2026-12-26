@@ -247,6 +247,18 @@ self-test turns Desktop mode on, clicks the test page's button on the flat deskt
 device, a monitor, AirPlay or glasses. Whether iOS lets the app change an external screen's mode while the scene is
 up is not yet known.
 
+## VITURE Beast: clearer setup steps (26 Dec 2026, not released)
+
+- The Glasses setup check now names the Beast's own buttons: R1 for Anchor, hold R1 to recenter, hold L+ for UltraWide.
+  They come from VITURE's Beast page (viture.com/academy/xr-glasses/the-beast). It also says to stay in Steady or
+  Desktop mode in UltraWide, because the Space draws a 32:9 screen as two pictures (GlassesOptics.isSideBySide).
+- Head tracking stays impossible on an iPhone. The Beast's sensor is USB HID (interface 5, read by the Android, Windows,
+  Mac and Deck apps), and Apple's engineers say an iOS app can't open a custom HID device
+  (developer.apple.com/forums/thread/756692). VITURE's SpaceWalker page says head tracking is off when
+  the glasses are plugged straight into an iPhone too. On an iPad, Apple's engineers say a USB driver (DriverKit) can
+  reach such a device (developer.apple.com/forums/thread/789712). That is a driver of its own and is not started.
+- Not tried on a Beast. Not known: whether an iPhone gets 3840x1080 from it in UltraWide, and whether Anchor holds then.
+
 ## Only a real device can prove
 
 - That a USB-C iPhone or iPad shows Pocket XR's own picture on the glasses (rather than mirroring), at what size

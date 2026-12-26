@@ -7476,67 +7476,262 @@
         }
       }
     },
-    "iOS does not let apps read the Beast's motion sensor. Use the Beast's own 3DoF hold and turn on Steady mode in Pocket XR.": {
+    "iOS does not let apps read the Beast's motion sensor, so the glasses hold the picture still instead of Pocket XR.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "iOS lässt Apps den Bewegungssensor der Beast nicht lesen. Nutze ihr eigenes 3DoF-Halten und schalte in Pocket XR den Steady-Modus ein."
+            "value": "iOS lässt Apps den Bewegungssensor der Beast nicht lesen. Deshalb hält die Brille das Bild still, nicht Pocket XR."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "iOS no deja que las apps lean el sensor de movimiento de las Beast. Usa su propia sujeción 3DoF y activa el modo Steady en Pocket XR."
+            "value": "iOS no deja que las apps lean el sensor de movimiento de las Beast, así que son las gafas las que mantienen fija la imagen, no Pocket XR."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "iOS ne laisse pas les apps lire le capteur de mouvement des Beast. Utilisez leur propre maintien 3DoF et activez le mode Steady dans Pocket XR."
+            "value": "iOS ne laisse pas les apps lire le capteur de mouvement des Beast. Ce sont donc les lunettes qui tiennent l'image fixe, pas Pocket XR."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "iOS non consente alle app di leggere il sensore di movimento dei Beast. Usa il loro blocco 3DoF e attiva la modalità Steady in Pocket XR."
+            "value": "iOS non consente alle app di leggere il sensore di movimento dei Beast, quindi sono gli occhiali a tenere ferma l'immagine, non Pocket XR."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "iOS ではアプリが Beast のモーションセンサーを読めません。Beast 本体の 3DoF 固定を使い、Pocket XR で Steady モードをオンに。"
+            "value": "iOS ではアプリが Beast のモーションセンサーを読めません。そのため、Pocket XR ではなくグラスが画面を固定します。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "iOS는 앱이 Beast의 모션 센서를 읽지 못하게 합니다. Beast 자체의 3DoF 고정을 쓰고 Pocket XR에서 Steady 모드를 켜세요."
+            "value": "iOS는 앱이 Beast의 모션 센서를 읽지 못하게 합니다. 그래서 Pocket XR이 아니라 안경이 화면을 고정합니다."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "O iOS não deixa apps lerem o sensor de movimento dos Beast. Use a fixação 3DoF dos próprios óculos e ative o modo Steady no Pocket XR."
+            "value": "O iOS não deixa apps lerem o sensor de movimento dos Beast, então são os óculos que mantêm a imagem parada, não o Pocket XR."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "iOS не даёт приложениям читать датчик движения Beast. Используйте собственное 3DoF-удержание очков и включите режим Steady в Pocket XR."
+            "value": "iOS не даёт приложениям читать датчик движения Beast, поэтому изображение удерживают сами очки, а не Pocket XR."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "iOS 不允许应用读取 Beast 的运动传感器。请使用 Beast 自带的 3DoF 固定，并在 Pocket XR 中打开 Steady 模式。"
+            "value": "iOS 不允许应用读取 Beast 的运动传感器，因此由眼镜而不是 Pocket XR 固定画面。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "iOS 不允許 App 讀取 Beast 的動作感測器。請使用 Beast 本身的 3DoF 固定，並在 Pocket XR 中打開 Steady 模式。"
+            "value": "iOS 不允許 App 讀取 Beast 的動作感測器，因此由眼鏡而不是 Pocket XR 固定畫面。"
+          }
+        }
+      }
+    },
+    "Press R1 on the glasses until they are in Anchor mode. Hold R1 to recenter.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drücke R1 an der Brille, bis der Anchor-Modus an ist. Halte R1 gedrückt, um neu zu zentrieren."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pulsa R1 en las gafas hasta que estén en modo Anchor. Mantén pulsado R1 para volver a centrar."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Appuyez sur R1 sur les lunettes jusqu'au mode Anchor. Maintenez R1 pour recentrer."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Premi R1 sugli occhiali finché non sono in modalità Anchor. Tieni premuto R1 per ricentrare."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "グラスの R1 を押して Anchor モードにします。R1 を長押しすると中央に戻ります。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "안경의 R1을 눌러 Anchor 모드로 바꾸세요. R1을 길게 누르면 다시 가운데로 맞춥니다."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pressione R1 nos óculos até entrar no modo Anchor. Segure R1 para recentralizar."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нажимайте R1 на очках, пока не включится режим Anchor. Удерживайте R1, чтобы вернуть изображение в центр."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按眼镜上的 R1，直到进入 Anchor 模式。长按 R1 可重新居中。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按眼鏡上的 R1，直到進入 Anchor 模式。長按 R1 可重新置中。"
+          }
+        }
+      }
+    },
+    "Turn on Steady mode in Pocket XR. Your windows line up on the one screen the glasses hold.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schalte in Pocket XR den Steady-Modus ein. Deine Fenster stehen dann nebeneinander auf dem einen Bildschirm, den die Brille hält."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Activa el modo Steady en Pocket XR. Tus ventanas se alinean en la única pantalla que sujetan las gafas."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Activez le mode Steady dans Pocket XR. Vos fenêtres s'alignent sur l'unique écran que tiennent les lunettes."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Attiva la modalità Steady in Pocket XR. Le finestre si allineano sull'unico schermo tenuto fermo dagli occhiali."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pocket XR で Steady モードをオンにします。グラスが固定する 1 つの画面にウインドウが並びます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pocket XR에서 Steady 모드를 켜세요. 안경이 고정하는 한 화면에 창들이 나란히 놓입니다."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ative o modo Steady no Pocket XR. Suas janelas ficam lado a lado na única tela que os óculos seguram."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Включите режим Steady в Pocket XR. Окна выстроятся в ряд на одном экране, который удерживают очки."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 Pocket XR 中打开 Steady 模式。窗口会排列在眼镜固定的同一个屏幕上。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 Pocket XR 中打開 Steady 模式。視窗會排列在眼鏡固定的同一個螢幕上。"
+          }
+        }
+      }
+    },
+    "For a wider screen, hold L+ on the glasses, pick UltraWide and press L1. Stay in Steady or Desktop mode, as Space mode draws a screen that wide as two pictures for 3D.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Für einen breiteren Bildschirm halte L+ an der Brille, wähle UltraWide und drücke L1. Bleib im Steady- oder Desktop-Modus, denn der Space-Modus zeichnet einen so breiten Bildschirm als zwei Bilder für 3D."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Para una pantalla más ancha, mantén pulsado L+ en las gafas, elige UltraWide y pulsa L1. Quédate en el modo Steady o Desktop, porque el modo Space dibuja una pantalla tan ancha como dos imágenes para 3D."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pour un écran plus large, maintenez L+ sur les lunettes, choisissez UltraWide et appuyez sur L1. Restez en mode Steady ou Desktop, car le mode Space dessine un écran aussi large en deux images pour la 3D."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Per uno schermo più largo, tieni premuto L+ sugli occhiali, scegli UltraWide e premi L1. Resta in modalità Steady o Desktop, perché la modalità Space disegna uno schermo così largo come due immagini per il 3D."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "画面を広くするには、グラスの L+ を長押しして UltraWide を選び、L1 を押します。Space モードではこの幅の画面を 3D 用の 2 つの映像として描くため、Steady か Desktop モードのままにしてください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "더 넓은 화면을 쓰려면 안경의 L+를 길게 누르고 UltraWide를 고른 뒤 L1을 누르세요. Space 모드는 이렇게 넓은 화면을 3D용 두 그림으로 그리므로 Steady 또는 Desktop 모드를 유지하세요."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Para uma tela mais larga, segure L+ nos óculos, escolha UltraWide e pressione L1. Fique no modo Steady ou Desktop, pois o modo Space desenha uma tela tão larga como duas imagens para 3D."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Чтобы экран стал шире, удерживайте L+ на очках, выберите UltraWide и нажмите L1. Оставайтесь в режиме Steady или Desktop: в режиме Space такой широкий экран рисуется как два изображения для 3D."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "想要更宽的屏幕，请长按眼镜上的 L+，选择 UltraWide，再按 L1。请保持 Steady 或 Desktop 模式，因为 Space 模式会把这么宽的屏幕画成两幅 3D 画面。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "想要更寬的螢幕，請長按眼鏡上的 L+，選擇 UltraWide，再按 L1。請保持 Steady 或 Desktop 模式，因為 Space 模式會把這麼寬的螢幕畫成兩幅 3D 畫面。"
           }
         }
       }
