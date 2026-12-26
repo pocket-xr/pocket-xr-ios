@@ -357,8 +357,15 @@ final class WebContent: NSObject, SpaceContent, WKNavigationDelegate, WKUIDelega
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, preferences: WKWebpagePreferences,
                  decisionHandler: @escaping (WKNavigationActionPolicy, WKWebpagePreferences) -> Void) {
         preferences.preferredContentMode = desktop ? .desktop : .recommended
-        decisionHandler(.allow, preferences)
+        decisionHandler(Self.allowInWindow, preferences)
     }
+
+    /// Allow, without iOS handing the page to its own app. A tester with a VITURE Beast (iPhone 15 Pro, 0.2.5, 26 Dec
+    /// 2026) pressed Accept all on Google's cookie page and left the Space for the Google app: the pointer's clicks run
+    /// as the user's own taps (evaluateJavaScript), and after a plain .allow WebKit tries the address as an app link
+    /// first. A window should stay a window. The value is WebKit's _WKNavigationActionPolicyAllowWithoutTryingAppLink
+    /// (WKNavigationDelegatePrivate.h: allow + 2, since iOS 9), which has no public name.
+    private static let allowInWindow = WKNavigationActionPolicy(rawValue: WKNavigationActionPolicy.allow.rawValue + 2) ?? .allow
 
     private func js(_ s: String) {
         web.evaluateJavaScript(s, completionHandler: nil)

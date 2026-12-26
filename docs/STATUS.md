@@ -259,6 +259,14 @@ up is not yet known.
   reach such a device (developer.apple.com/forums/thread/789712). That is a driver of its own and is not started.
 - Not tried on a Beast. Not known: whether an iPhone gets 3840x1080 from it in UltraWide, and whether Anchor holds then.
 
+## Web windows stay in the Space (26 Dec 2026, not released)
+
+- First logs from a VITURE Beast (iPhone 15 Pro, iOS 27.3, 0.2.5): the Space opened on it at 1920x1200, 60 Hz. No screen
+  size of 32:9 was ever offered; whether UltraWide was tried is not known. No Steady mode in either log.
+- Accept all on Google's cookie page opened the Google app. WebKit tries an allowed address as an app link when the click
+  counts as the user's, and the pointer's clicks do. Web windows now answer allow without app links
+  (WebContent.allowInWindow). Not tried on a phone: the Simulator has no such apps.
+
 ## Only a real device can prove
 
 - That a USB-C iPhone or iPad shows Pocket XR's own picture on the glasses (rather than mirroring), at what size
