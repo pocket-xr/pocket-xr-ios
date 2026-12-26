@@ -247,7 +247,7 @@ self-test turns Desktop mode on, clicks the test page's button on the flat deskt
 device, a monitor, AirPlay or glasses. Whether iOS lets the app change an external screen's mode while the scene is
 up is not yet known.
 
-## VITURE Beast: clearer setup steps (26 Dec 2026, not released)
+## VITURE Beast: clearer setup steps (0.2.6, 26 Dec 2026)
 
 - The Glasses setup check now names the Beast's own buttons: R1 for Anchor, hold R1 to recenter, hold L+ for UltraWide.
   They come from VITURE's Beast page (viture.com/academy/xr-glasses/the-beast). It also says to stay in Steady or
@@ -259,7 +259,7 @@ up is not yet known.
   reach such a device (developer.apple.com/forums/thread/789712). That is a driver of its own and is not started.
 - Not tried on a Beast. Not known: whether an iPhone gets 3840x1080 from it in UltraWide, and whether Anchor holds then.
 
-## Web windows stay in the Space (26 Dec 2026, not released)
+## Web windows stay in the Space (0.2.6, 26 Dec 2026)
 
 - First logs from a VITURE Beast (iPhone 15 Pro, iOS 27.3, 0.2.5): the Space opened on it at 1920x1200, 60 Hz. No screen
   size of 32:9 was ever offered; whether UltraWide was tried is not known. No Steady mode in either log.
