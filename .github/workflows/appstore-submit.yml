@@ -1,0 +1,31 @@
+name: App Store submit
+
+# Submits an uploaded build to App Store review, only on Mike's yes. It goes live by itself once Apple approves it.
+on:
+  workflow_dispatch:
+    inputs:
+      version: { description: "Version, such as 0.2.6", required: true }
+      build: { description: "Build number (the TestFlight workflow's run number)", required: true }
+  push:
+    branches: [claude/project-thread-otx12e]
+    paths: [store/appstore/submit_version.py, .github/workflows/appstore-submit.yml]
+
+concurrency:
+  group: appstore-submit
+
+jobs:
+  submit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Submit
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          VERSION: ${{ inputs.version || '0.2.6' }}
+          BUILD: ${{ inputs.build || '27' }}
+        run: |
+          pip install --quiet pyjwt cryptography requests
+          python3 store/appstore/submit_version.py
