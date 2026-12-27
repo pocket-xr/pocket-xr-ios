@@ -100,7 +100,7 @@ glasses).
   sell it better; Mike's call.
 - **First release is TestFlight** (internal, no review), then external TestFlight (a light review), then the App Store.
 
-## What's New, 0.2.6 (draft, 26 December 2026)
+## What's New, 0.2.6 (build 27, submitted 27 December 2026)
 
 Web pages now stay in their window. Before, a button or link on some sites, such as Google's cookie page, could open
 that site's own iPhone app and take you out of your Space. Thanks to the tester who reported it.

@@ -6,9 +6,6 @@ on:
     inputs:
       version: { description: "Version, such as 0.2.6", required: true }
       build: { description: "Build number (the TestFlight workflow's run number)", required: true }
-  push:
-    branches: [claude/project-thread-otx12e]
-    paths: [store/appstore/submit_version.py, .github/workflows/appstore-submit.yml]
 
 concurrency:
   group: appstore-submit
@@ -24,8 +21,8 @@ jobs:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
-          VERSION: ${{ inputs.version || '0.2.6' }}
-          BUILD: ${{ inputs.build || '27' }}
+          VERSION: ${{ inputs.version }}
+          BUILD: ${{ inputs.build }}
         run: |
           pip install --quiet pyjwt cryptography requests
           python3 store/appstore/submit_version.py
