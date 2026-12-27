@@ -1,7 +1,8 @@
 name: App Store Connect check
 
 # Signs in to App Store Connect's API with the repo's secrets and prints only answer codes and counts, never a value:
-# whether the key works, whether the bundle id is registered and the app record exists. Run by hand.
+# whether the key works, whether the bundle id is registered and the app record exists, and where the latest App Store
+# versions are in review. Changes nothing. Run by hand.
 on:
   workflow_dispatch:
 
@@ -42,4 +43,11 @@ jobs:
           print("bundle id com.hayeco.pocketxr.ios registered: HTTP %s, %s found%s" % get("/v1/bundleIds?filter%5Bidentifier%5D=com.hayeco.pocketxr.ios"))
           print("app record for it: HTTP %s, %s found%s" % get("/v1/apps?filter%5BbundleId%5D=com.hayeco.pocketxr.ios"))
           print("certificates the key can see: HTTP %s, %s%s" % get("/v1/certificates?limit=200"))
+          def rows(path):
+              r = requests.get("https://api.appstoreconnect.apple.com" + path, headers=h, timeout=30)
+              return r.json()["data"] if r.ok else print("HTTP %s" % r.status_code) or []
+          for v in rows("/v1/apps/6837884413/appStoreVersions?filter%5Bplatform%5D=IOS&limit=3"):
+              print("version %s: %s" % (v["attributes"]["versionString"], v["attributes"]["appStoreState"]))
+          for v in rows("/v1/reviewSubmissions?filter%5Bapp%5D=6837884413&filter%5Bplatform%5D=IOS&limit=5"):
+              print("review submission of %s: %s" % (v["attributes"].get("submittedDate"), v["attributes"]["state"]))
           PY
