@@ -170,6 +170,9 @@ jobs:
           jq -e '.buttonText == "clicked 1"' out/space.json
           jq -e '.fieldValue == "hello"' out/space.json
           jq -e '.listScrollTop > 100' out/space.json
+          jq '{frameClicks, frameText, frameTicketsHidden, fieldAfterFrame}' out/space.json
+          jq -e '.frameClicks == 1 and .frameText == "frame" and .frameTicketsHidden' out/space.json
+          jq -e '.fieldAfterFrame | length == 6 and contains("!")' out/space.json
           jq -e '.lockedMoveBlocked and .arrangedWithoutOverlap' out/space.json
           jq -e '.keyboardStayedDown' out/space.json
           jq -e '.shapedToPhone and .controlCenterLocked and .closedByWindowKey and .sideBySideOn' out/space.json

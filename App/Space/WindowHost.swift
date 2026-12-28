@@ -304,10 +304,14 @@ final class WebContent: NSObject, SpaceContent, WKNavigationDelegate, WKUIDelega
         // Clicks arrive from a script, which a page does not count as a tap, so media may start without one.
         config.mediaTypesRequiringUserActionForPlayback = []
         config.defaultWebpagePreferences.preferredContentMode = desktop ? .desktop : .recommended
-        config.userContentController.addUserScript(WKUserScript(source: Self.pxrScript, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        // In every frame, and in a world of its own, so no page can see or call it.
+        config.userContentController.addUserScript(WKUserScript(source: Self.pxrScript, injectionTime: .atDocumentStart, forMainFrameOnly: false, in: Self.world))
+        let frames = FrameMessages()
+        config.userContentController.add(frames, contentWorld: Self.world, name: "pxrFrame")
         web = WKWebView(frame: CGRect(x: 0, y: 0, width: 1280, height: 744), configuration: config)
         super.init()
         self.desktop = desktop
+        frames.content = self
         web.navigationDelegate = self
         web.uiDelegate = self
         urlWatch = web.observe(\.url, options: [.new]) { [weak self] _, _ in
@@ -367,12 +371,72 @@ final class WebContent: NSObject, SpaceContent, WKNavigationDelegate, WKUIDelega
     /// (WKNavigationDelegatePrivate.h: allow + 2, since iOS 9), which has no public name.
     private static let allowInWindow = WKNavigationActionPolicy(rawValue: WKNavigationActionPolicy.allow.rawValue + 2) ?? .allow
 
-    private func js(_ s: String) {
-        web.evaluateJavaScript(s, completionHandler: nil)
+    // MARK: Frames
+
+    /// The script's own world: the page's scripts share its document but can't reach it.
+    private static let world = WKContentWorld.world(name: "PocketXR")
+
+    /// What the pointer does, for the frame it turns out to be over.
+    private enum Act { case click, hover, scroll(dx: Double, dy: Double) }
+
+    /// A frame inside the page (Google's account panel, a sign-in box, a video) is a page of its own, and an event
+    /// sent to its <iframe> element never gets in: a tester's taps in Google's account panel did nothing (28 Dec 2026).
+    /// So the script passes the point down with a one-time ticket, the frame hands the ticket back with its
+    /// WKFrameInfo, and the act is run in that frame. Only a ticket given out here counts, so a page can't make clicks
+    /// in a frame. One ticket per kind: a newer hover replaces an older one.
+    private var tickets = [String: (ticket: String, act: Act)]()
+    /// The frame clicked last, which typing goes to; nil is the page itself.
+    private var typingFrame: WKFrameInfo?
+
+    private func run(_ act: Act, _ x: Double, _ y: Double, in frame: WKFrameInfo?) {
+        let ticket = UUID().uuidString
+        let call: String
+        switch act {
+        case .click:
+            tickets["click"] = (ticket, act)
+            typingFrame = frame
+            call = "click(\(x), \(y), '\(ticket)')"
+        case .hover:
+            tickets["hover"] = (ticket, act)
+            call = "hover(\(x), \(y), '\(ticket)')"
+        case let .scroll(dx, dy):
+            tickets["scroll"] = (ticket, act)
+            call = "scroll(\(x), \(y), \(dx), \(dy), '\(ticket)')"
+        }
+        js(call, in: frame) { [weak self] moved in
+            // A frame with nothing left to scroll lets the page scroll, as a browser does.
+            if case let .scroll(dx, dy) = act, frame != nil, moved == false { self?.js("scrollPage(\(dx), \(dy))", in: nil) }
+        }
     }
 
-    func click(at p: CGPoint) { js("window.__pxr && __pxr.click(\(Double(p.x)), \(Double(p.y)))") }
-    func hover(at p: CGPoint) { js("window.__pxr && __pxr.hover(\(Double(p.x)), \(Double(p.y)))") }
+    /// Runs one of the script's functions in [frame] (nil: the page). Gives its answer, or nil if the frame has gone.
+    private func js(_ call: String, in frame: WKFrameInfo?, then: ((Bool?) -> Void)? = nil) {
+        web.evaluateJavaScript("window.__pxr ? !!__pxr.\(call) : false", in: frame, in: Self.world) { result in
+            then?((try? result.get()) as? Bool)
+        }
+    }
+
+    /// A frame hands a ticket back, with the point in its own terms.
+    fileprivate func frameAnswered(_ message: WKScriptMessage) {
+        guard message.webView === web, let m = message.body as? [String: Any], let ticket = m["ticket"] as? String,
+              let x = (m["x"] as? NSNumber)?.doubleValue, let y = (m["y"] as? NSNumber)?.doubleValue, x.isFinite, y.isFinite,
+              let kind = tickets.first(where: { $0.value.ticket == ticket })?.key, let act = tickets.removeValue(forKey: kind)?.act else { return }
+        if kind == "click" { AppLog.line("space: click passed to a frame of \(message.frameInfo.securityOrigin.host)") }
+        run(act, x, y, in: message.frameInfo)
+    }
+
+    /// Typing goes to the frame clicked last, or to the page if that frame has gone.
+    private func keys(_ call: String) {
+        guard let frame = typingFrame else { js(call, in: nil); return }
+        js(call, in: frame) { [weak self] answer in
+            guard answer == nil, let self else { return }
+            self.typingFrame = nil
+            self.js(call, in: nil)
+        }
+    }
+
+    func click(at p: CGPoint) { run(.click, Double(p.x), Double(p.y), in: nil) }
+    func hover(at p: CGPoint) { run(.hover, Double(p.x), Double(p.y), in: nil) }
     func scroll(at p: CGPoint, dx: CGFloat, dy: CGFloat) {
         // A PDF is drawn by WebKit itself, with no page to run the script in: scroll the view.
         if web.url?.pathExtension.lowercased() == "pdf" {
@@ -381,13 +445,13 @@ final class WebContent: NSObject, SpaceContent, WKNavigationDelegate, WKUIDelega
             sv.contentOffset = CGPoint(x: min(maxX, max(0, sv.contentOffset.x + dx)), y: min(maxY, max(0, sv.contentOffset.y + dy)))
             return
         }
-        js("window.__pxr && __pxr.scroll(\(Double(p.x)), \(Double(p.y)), \(Double(dx)), \(Double(dy)))")
+        run(.scroll(dx: Double(dx), dy: Double(dy)), Double(p.x), Double(p.y), in: nil)
     }
     func type(_ text: String) {
         guard let data = try? JSONEncoder().encode(text), let s = String(data: data, encoding: .utf8) else { return }
-        js("window.__pxr && __pxr.type(\(s))")
+        keys("type(\(s))")
     }
-    func key(_ name: String) { js("window.__pxr && __pxr.key('\(name)')") }
+    func key(_ name: String) { keys("key('\(name)')") }
     func goBack() { if web.canGoBack { web.goBack() } }
     func reload() {
         if let u = web.url?.absoluteString, MyFiles.isPage(u) { load(u) } else { web.reload() }
@@ -401,10 +465,15 @@ final class WebContent: NSObject, SpaceContent, WKNavigationDelegate, WKUIDelega
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { onChange?() }
-    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) { onChange?() }
+    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        typingFrame = nil
+        tickets.removeAll()
+        onChange?()
+    }
 
     /// Pointer and keyboard as DOM events. Clicks: pointer and mouse down and up, focus, then click(). Scrolls: the
-    /// nearest scrollable box under the point, else the page. Typing: insertText into the focused field.
+    /// nearest scrollable box under the point, else the page. Typing: insertText into the focused field. Over a frame
+    /// inside the page, the point goes down to it with its ticket (WebContent.tickets).
     static let pxrScript = """
     window.__pxr = (function () {
       function at(x, y) { return document.elementFromPoint(x, y); }
@@ -448,9 +517,35 @@ final class WebContent: NSObject, SpaceContent, WKNavigationDelegate, WKUIDelega
         }
         f.dispatchEvent(new InputEvent('input', { bubbles: true, data: text, inputType: 'insertText' }));
       }
+      // Over a frame: pass the point down, in the frame's own terms. True if it was one.
+      function pass(t, x, y, ticket) {
+        if (!t || !/^I?FRAME$/.test(t.tagName) || !t.contentWindow) return false;
+        var r = t.getBoundingClientRect(), s = getComputedStyle(t);
+        var kx = r.width / t.offsetWidth || 1, ky = r.height / t.offsetHeight || 1;
+        t.contentWindow.postMessage({ pxrTicket: ticket,
+          x: (x - r.left) / kx - t.clientLeft - (parseFloat(s.paddingLeft) || 0),
+          y: (y - r.top) / ky - t.clientTop - (parseFloat(s.paddingTop) || 0) }, '*');
+        return true;
+      }
+      // First in line at document start, so the page's own listeners never see a ticket.
+      window.addEventListener('message', function (e) {
+        var d = e.data;
+        if (!d || typeof d !== 'object' || typeof d.pxrTicket !== 'string') return;
+        e.stopImmediatePropagation();
+        window.webkit.messageHandlers.pxrFrame.postMessage({ ticket: d.pxrTicket, x: Number(d.x), y: Number(d.y) });
+      }, true);
+      // Whether the page itself can still go that way.
+      function pageMoves(dx, dy) {
+        var p = document.scrollingElement; if (!p) return false;
+        var b = document.body && getComputedStyle(document.body), h = getComputedStyle(document.documentElement);
+        if (h.overflowY === 'hidden' || (b && b.overflowY === 'hidden')) return false;
+        return (dy > 0 && p.scrollTop + innerHeight < p.scrollHeight - 1) || (dy < 0 && p.scrollTop > 0) ||
+               (dx > 0 && p.scrollLeft + innerWidth < p.scrollWidth - 1) || (dx < 0 && p.scrollLeft > 0);
+      }
       return {
-        click: function (x, y) {
+        click: function (x, y, ticket) {
           var t = at(x, y); if (!t) return 'none';
+          if (pass(t, x, y, ticket)) { lastField = null; return 'frame'; }
           ev(t, 'pointerdown', x, y, PointerEvent); ev(t, 'mousedown', x, y, MouseEvent);
           var f = t.closest('input,textarea,select,[contenteditable=""],[contenteditable="true"],button,a') || t;
           try { if (f.focus) f.focus({ preventScroll: true }); } catch (e) {}
@@ -459,8 +554,9 @@ final class WebContent: NSObject, SpaceContent, WKNavigationDelegate, WKUIDelega
           if (t.click) t.click(); else ev(t, 'click', x, y, MouseEvent);
           return t.tagName;
         },
-        hover: function (x, y) {
+        hover: function (x, y, ticket) {
           var t = at(x, y); if (!t) return;
+          pass(t, x, y, ticket);
           if (t !== lastHover) {
             if (lastHover) { ev(lastHover, 'pointerout', x, y, PointerEvent); ev(lastHover, 'mouseout', x, y, MouseEvent); }
             ev(t, 'pointerover', x, y, PointerEvent); ev(t, 'mouseover', x, y, MouseEvent);
@@ -468,10 +564,17 @@ final class WebContent: NSObject, SpaceContent, WKNavigationDelegate, WKUIDelega
           }
           ev(t, 'pointermove', x, y, PointerEvent); ev(t, 'mousemove', x, y, MouseEvent);
         },
-        scroll: function (x, y, dx, dy) {
-          var s = scroller(at(x, y));
-          if (s) s.scrollBy(dx, dy); else window.scrollBy(dx, dy);
+        // False if there was nothing here to scroll.
+        scroll: function (x, y, dx, dy, ticket) {
+          var t = at(x, y);
+          if (pass(t, x, y, ticket)) return true;
+          var s = scroller(t);
+          if (s) { s.scrollBy(dx, dy); return true; }
+          var moves = pageMoves(dx, dy);
+          window.scrollBy(dx, dy);
+          return moves;
         },
+        scrollPage: function (dx, dy) { window.scrollBy(dx, dy); },
         type: function (text) {
           var f = field();
           var t = f || document.activeElement || document.body;
@@ -513,6 +616,15 @@ final class WebContent: NSObject, SpaceContent, WKNavigationDelegate, WKUIDelega
       };
     })();
     """
+}
+
+/// Hands the frames' messages on without holding the window, which WebKit would otherwise keep alive.
+private final class FrameMessages: NSObject, WKScriptMessageHandler {
+    weak var content: WebContent?
+
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        content?.frameAnswered(message)
+    }
 }
 
 // MARK: - Pocket XR's own panels
@@ -612,13 +724,21 @@ enum TestPage {
     <h2>Pocket XR test page</h2>
     <button id="btn" onclick="document.getElementById('out').textContent='clicked ' + (++window.clicks)">Click me</button>
     <span id="out" style="margin-left:24px">not clicked</span>
-    <p><input id="field" placeholder="Type here"></p>
+    <p><input id="field" placeholder="Type here">
+    <iframe id="frame" sandbox="allow-scripts" style="width:360px;height:120px;border:3px solid #444;padding:5px;vertical-align:middle"
+      srcdoc="<body style='margin:0;background:#15171C'><button id=b style='position:absolute;left:0;top:0;width:180px;height:60px'
+      onclick='parent.postMessage({frameClicks:++n},&quot;*&quot;)'>In a frame</button><input id=i style='position:absolute;left:0;top:60px;width:180px;height:60px;box-sizing:border-box'
+      oninput='parent.postMessage({frameText:value},&quot;*&quot;)'><script>var n=0;onmessage=function(e){if(e.data.pxrTicket)parent.postMessage({ticketSeen:1},'*')}</script></body>"></iframe></p>
     <div id="list"></div>
     <script>
       window.clicks = 0;
+      window.frameState = { frameClicks: 0, frameText: '', ticketSeen: 0 };
+      addEventListener('message', function (e) { if (e.data && typeof e.data === 'object') Object.assign(frameState, e.data); });
       var l = document.getElementById('list');
       for (var i = 1; i <= 60; i++) { var d = document.createElement('div'); d.textContent = 'Row ' + i; l.appendChild(d); }
-      window.__pxrRect = function (id) { var r = document.getElementById(id).getBoundingClientRect();
+      // "frame button" and "frame field": in the frame, past its border and padding.
+      window.__pxrRect = function (id) { var r = document.getElementById(id.split(' ')[0]).getBoundingClientRect();
+        if (/^frame /.test(id)) return [r.left + 98, r.top + (id === 'frame field' ? 98 : 38)];
         return [r.left + r.width / 2, r.top + r.height / 2]; };
     </script></body></html>
     """

@@ -112,3 +112,8 @@ The Glasses setup check has clearer steps for the VITURE Beast, with the glasses
 If iOS is keeping Pocket XR away from your glasses, the app now says so. A card tells you to turn on Local Network, with
 a button that opens Settings. Before, it said your glasses had no head tracking, even when they did. Thanks to the tester
 who worked it out.
+
+## What's New, 0.2.8 (draft, 28 December 2026)
+
+Panels inside web pages now take clicks, scrolling and typing. Before, nothing happened when you pressed a button in some
+of them, such as the box behind your profile picture on Google. Thanks to the tester who reported it.

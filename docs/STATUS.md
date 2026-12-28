@@ -282,6 +282,18 @@ up is not yet known.
   so does the Glasses setup check. The app also asks iOS for its reason, Apple's TN3179 way, and logs the answer.
 - Not tried on a device: the Simulator has no Local Network setting.
 
+## Frames inside web pages (for 0.2.8, 28 Dec 2026)
+
+- A tester (iPhone 15 Pro, 0.2.6) opened Google's account panel from the profile picture, and none of its buttons did
+  anything, Close included. The pointer's script ran in the page only, and an event sent to an <iframe> element never
+  gets into the frame. Every version up to 0.2.7 has this, for any frame: sign-in boxes, embedded videos, some cookie
+  notices. The link change in 0.2.6 did not touch it. That Google's panel is a frame is known from Google's pages, not
+  seen in the tester's log.
+- The script now runs in every frame, in a world of its own that pages can't reach. Over a frame it passes the point down
+  with a one-time ticket, and the app runs the click, hover or scroll in the frame that hands the ticket back
+  (WebContent.tickets). Typing goes to the frame clicked last. A frame that can't scroll further scrolls the page.
+- The self-test clicks a button and types in a frame of another origin. Not tried on a phone or with Google's own panel.
+
 ## Only a real device can prove
 
 - That a USB-C iPhone or iPad shows Pocket XR's own picture on the glasses (rather than mirroring), at what size

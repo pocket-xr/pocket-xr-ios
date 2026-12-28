@@ -14,6 +14,13 @@ enum SpaceSelfTest {
         var buttonText = ""
         var fieldValue = ""
         var listScrollTop = 0.0
+        /// A frame of another origin inside the page (28 Dec 2026): its button clicked, its field typed into, and the
+        /// script's tickets kept from the frame's own scripts.
+        var frameClicks = 0
+        var frameText = ""
+        var frameTicketsHidden = false
+        /// Typing goes back to the page once its own field is clicked again.
+        var fieldAfterFrame = ""
         var windowsAfterLauncherClick = 0
         var lockedMoveBlocked = false
         /// After clicking into the web field, the key catcher holds the focus and no keyboard is up.
@@ -144,6 +151,22 @@ enum SpaceSelfTest {
         c.type("o")
         await wait(0.5)
         r.fieldValue = await js(web, "document.getElementById('field').value") as? String ?? ""
+
+        // The same in a frame of another origin, as Google's account panel is.
+        await clickElement(c, a, web, "frame button", &r)
+        await clickElement(c, a, web, "frame field", &r)
+        c.type("framf")
+        await wait(0.3)
+        c.key("Backspace")
+        c.type("e")
+        await wait(0.5)
+        r.frameClicks = (await js(web, "frameState.frameClicks") as? NSNumber)?.intValue ?? 0
+        r.frameText = await js(web, "frameState.frameText") as? String ?? ""
+        r.frameTicketsHidden = (await js(web, "frameState.ticketSeen") as? NSNumber)?.intValue == 0
+        await clickElement(c, a, web, "field", &r)
+        c.type("!")
+        await wait(0.5)
+        r.fieldAfterFrame = await js(web, "document.getElementById('field').value") as? String ?? ""
 
         // Scroll the list with two fingers' worth of movement.
         if await aimElement(c, a, web, "list", &r) { c.scroll(dx: 0, dy: 400) }
