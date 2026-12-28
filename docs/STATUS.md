@@ -257,7 +257,12 @@ up is not yet known.
   (developer.apple.com/forums/thread/756692). VITURE's SpaceWalker page says head tracking is off when
   the glasses are plugged straight into an iPhone too. On an iPad, Apple's engineers say a USB driver (DriverKit) can
   reach such a device (developer.apple.com/forums/thread/789712). That is a driver of its own and is not started.
-- Not tried on a Beast. Not known: whether an iPhone gets 3840x1080 from it in UltraWide, and whether Anchor holds then.
+- Tried by a tester with a Phantom Beast (iPhone 15 Pro, iOS 27.3, Pocket XR 0.2.5, 27 and 28 Dec 2026). In Anchor with
+  Steady mode the screen stays put. In UltraWide the glasses give the iPhone 3840x1080 at 60 Hz, and Steady mode draws it
+  as one picture. The switch takes the screen away for about a quarter of a second and the Space comes back by itself,
+  both ways. The tester says UltraWide and Side mode work as intended. Whether Anchor was on in UltraWide is not known,
+  nor is UltraWide in Desktop mode.
+- The Phantom Beast has no cameras, the tester says. Nothing on iPhone uses the glasses' cameras.
 
 ## Web windows stay in the Space (0.2.6, 26 Dec 2026)
 

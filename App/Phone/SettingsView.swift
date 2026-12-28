@@ -318,7 +318,8 @@ struct SetupCheckView: View {
             return ["iOS does not let apps read the Air family's motion sensor, so there is no head tracking on iPhone.",
                     "The windows stay in front of you; drag the pointer to the edge of the view to look around."]
         case "beast":
-            // 26 Dec 2026: the buttons as VITURE's own Beast page gives them. Not tried on a Beast with an iPhone.
+            // 26 Dec 2026: the buttons as VITURE's own Beast page gives them. 28 Dec 2026: Anchor, Steady
+            // and UltraWide work for a tester with a Phantom Beast (iPhone 15 Pro, docs/STATUS.md).
             return ["iOS does not let apps read the Beast's motion sensor, so the glasses hold the picture still instead of Pocket XR.",
                     "Press R1 on the glasses until they are in Anchor mode. Hold R1 to recenter.",
                     "Turn on Steady mode in Pocket XR. Your windows line up on the one screen the glasses hold.",
