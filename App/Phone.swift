@@ -43,7 +43,9 @@ struct ProbeView: View {
                     row("Glasses links", model.probe.routes.isEmpty ? "None found" : model.probe.routes.joined(separator: ", "))
                 }
                 Section("Head tracking (TCP 52998)") {
-                    row("Sensor stream", model.probe.noLink && model.probe.link != .streaming
+                    row("Sensor stream", model.probe.localNetworkBlocked
+                        ? "Blocked: Local Network looks off for Pocket XR in Settings"
+                        : model.probe.noLink && model.probe.routes.isEmpty && model.probe.link != .streaming
                         ? "No glasses link found (XREAL One family only); trying every \(Int(LinkSearch.slowGapS)) s"
                         : model.probe.link.rawValue.capitalized)
                     if !model.probe.via.isEmpty { row("Via", model.probe.via) }

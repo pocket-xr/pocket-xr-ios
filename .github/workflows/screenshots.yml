@@ -93,6 +93,11 @@ jobs:
             sleep 6
             xcrun simctl io "$UDID" screenshot "shots/$TAG-6-phone.png"
             xcrun simctl terminate "$UDID" "$ID" || true
+            # 7. The card that asks for Local Network (the Simulator has no such setting, so it is shown by argument).
+            xcrun simctl launch "$UDID" "$ID" -PXRShowLocalNetwork YES -tour.seen YES -guide.buttons.seen YES
+            sleep 6
+            xcrun simctl io "$UDID" screenshot "shots/$TAG-7-local-network.png"
+            xcrun simctl terminate "$UDID" "$ID" || true
             xcrun simctl shutdown "$UDID" || true
           done
           ls -la shots

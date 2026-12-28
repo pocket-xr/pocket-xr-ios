@@ -27,6 +27,7 @@ struct PhoneHome: View {
     @State private var showMyFiles = false
     @State private var pending: PhoneSheet?
     @State private var windowSize = CGSize.zero
+    @State private var localNetworkHelpHidden = false
 
     private enum PageLayout { case column, sideBySide, stacked }
 
@@ -81,6 +82,7 @@ struct PhoneHome: View {
         VStack(spacing: 10) {
             header
             if model.glassesSetupCard { setupCard }
+            if showLocalNetworkHelp { localNetworkCard }
             stage(previewHeight: previewHeight)
             trackpad
             keyBar
@@ -94,6 +96,7 @@ struct PhoneHome: View {
             ScrollView {
                 VStack(spacing: 10) {
                     if model.glassesSetupCard { setupCard }
+                    if showLocalNetworkHelp { localNetworkCard }
                     stage(previewHeight: 220)
                     keyBar
                     // A full row of tiles across a wide pane (an iPad), four across a narrower one (the Duo's half).
@@ -145,7 +148,7 @@ struct PhoneHome: View {
                         }
                         Image(systemName: "chevron.down").font(.caption2.weight(.bold)).foregroundStyle(Theme.ink3)
                     }
-                    Text(statusLine).font(.caption).foregroundStyle(Theme.ink2).lineLimit(1).truncationMode(.tail)
+                    Text(statusLine).font(.caption).foregroundStyle(Theme.ink2).lineLimit(1).minimumScaleFactor(0.8).truncationMode(.tail)
                 }
             }
             .buttonStyle(.plain)
@@ -237,8 +240,10 @@ struct PhoneHome: View {
     private var statusLine: String {
         let p = model.probe
         if p.link == .streaming { return String(format: L("Head tracking %@ Hz"), "\(Int(p.imuRateHz))") }
+        if p.localNetworkBlocked { return L(LocalNetworkHelp.title) }
         // 0.2.1: say so once the probe has stopped finding a link, rather than looking as if it were still connecting.
-        if model.display.connected && p.noLink {
+        // Only with no glasses link at all: a link that is up means these glasses do have head tracking.
+        if model.display.connected && p.noLink && p.routes.isEmpty {
             return L("Glasses connected. Head tracking on iPhone and iPad needs XREAL One glasses; the Space stays still.")
         }
         return L(model.display.connected ? "Glasses connected, no head tracking" : "No glasses")
@@ -258,6 +263,14 @@ struct PhoneHome: View {
             }
         }
         .themedCard(padding: 14)
+    }
+
+    private var showLocalNetworkHelp: Bool {
+        (model.probe.localNetworkBlocked || LocalNetworkHelp.demo) && !localNetworkHelpHidden
+    }
+
+    private var localNetworkCard: some View {
+        LocalNetworkHelp { localNetworkHelpHidden = true }.themedCard(padding: 14)
     }
 
     private var modeHint: String {

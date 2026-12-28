@@ -267,13 +267,23 @@ up is not yet known.
   counts as the user's, and the pointer's clicks do. Web windows now answer allow without app links
   (WebContent.allowInWindow). Not tried on a phone: the Simulator has no such apps.
 
+## Head tracking blocked by Local Network (27 Dec 2026)
+
+- An iPad mini (iPad19,2, iPadOS 27.2.1) with an XREAL 1S on 0.2.5: the Space opened, both of the glasses' links were up
+  (en3 169.254.2.10, en4 169.254.1.10), and every try at TCP 52998 got "No route to host", in both runs sent. The tester
+  then turned on Local Network for Pocket XR and head tracking worked. The logs do not show whether iOS had asked.
+- Until then the phone said head tracking "needs XREAL One glasses", which a 1S is, and nothing named Local Network.
+- Now, when the link is up and five tries in a row are turned away, the phone shows a card with a button to Settings, and
+  so does the Glasses setup check. The app also asks iOS for its reason, Apple's TN3179 way, and logs the answer.
+- Not tried on a device: the Simulator has no Local Network setting.
+
 ## Only a real device can prove
 
 - That a USB-C iPhone or iPad shows Pocket XR's own picture on the glasses (rather than mirroring), at what size
   and refresh, and whether 3840x1080 is offered after the glasses switch to 3D.
 - **Whether iOS brings up the glasses' USB network** (Aura and One family, 169.254.2.x) and lets the app reach
   TCP 52998. This decides head tracking, Steady mode and PC VR on iOS. Untested.
-- The Local Network prompt for that link.
+- The Local Network prompt for that link, and the card shown when it is refused.
 - Whether the picture stays on the glasses with the phone's screen blanked by the proximity sensor (Pocket mode).
 - Anything about real glasses' head tracking quality, latency or stillness.
 

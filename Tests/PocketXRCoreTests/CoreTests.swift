@@ -185,6 +185,37 @@ final class LinkSearchTests: XCTestCase {
         s.connected()
         XCTAssertFalse(s.noLink)
     }
+
+    func testAskingForLocalNetworkNeedsALinkThatStaysOutOfReach() {
+        var s = LinkSearch()
+        // No glasses link: never, however long it goes on.
+        for _ in 0..<20 { s.failed(haveRoute: false) }
+        XCTAssertFalse(s.localNetworkBlocked(deniedByIos: nil, noRouteToHost: true))
+        // The link comes up: a few tries first, as it may only just be starting.
+        for _ in 0..<(LinkSearch.quickTries - 1) { s.failed(haveRoute: true) }
+        XCTAssertFalse(s.localNetworkBlocked(deniedByIos: nil, noRouteToHost: true))
+        s.failed(haveRoute: true)
+        XCTAssertTrue(s.localNetworkBlocked(deniedByIos: nil, noRouteToHost: true))
+        XCTAssertTrue(s.localNetworkBlocked(deniedByIos: true, noRouteToHost: false))
+        // Out of reach in another way (a time-out), with iOS saying nothing: not Local Network.
+        XCTAssertFalse(s.localNetworkBlocked(deniedByIos: nil, noRouteToHost: false))
+        // iOS says it is allowed: something else is wrong.
+        XCTAssertFalse(s.localNetworkBlocked(deniedByIos: false, noRouteToHost: true))
+        // Unplugged, or streaming: over.
+        var unplugged = s
+        unplugged.failed(haveRoute: false)
+        XCTAssertFalse(unplugged.localNetworkBlocked(deniedByIos: true, noRouteToHost: true))
+        s.connected()
+        XCTAssertFalse(s.localNetworkBlocked(deniedByIos: true, noRouteToHost: true))
+    }
+
+    func testNoRouteToHostMeansEveryTryWasTurnedAway() {
+        let away = GlassesNet.NetError.connect("169.254.2.1:52998 on en3", EHOSTUNREACH)
+        XCTAssertTrue(GlassesNet.NetError.all([away, away]).noRouteToHost)
+        XCTAssertFalse(GlassesNet.NetError.all([away, .timeout("169.254.1.1:52998")]).noRouteToHost)
+        XCTAssertFalse(GlassesNet.NetError.all([away, .connect("169.254.2.1:52998", ECONNREFUSED)]).noRouteToHost)
+        XCTAssertFalse(GlassesNet.NetError.all([]).noRouteToHost)
+    }
 }
 
 /// 0.2.1: a slow tap on the trackpad (held past the long-press time) still clicks.

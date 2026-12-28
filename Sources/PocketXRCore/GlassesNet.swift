@@ -64,6 +64,8 @@ public enum GlassesNet {
 
     public enum NetError: Error, CustomStringConvertible {
         case socket(Int32), connect(String, Int32), timeout(String), closed
+        /// Every way to the glasses that was tried, each with its own error.
+        case all([NetError])
 
         public var description: String {
             switch self {
@@ -71,6 +73,17 @@ public enum GlassesNet {
             case .connect(let to, let e): return "connect to \(to): \(String(cString: strerror(e)))"
             case .timeout(let to): return "connect to \(to): timed out"
             case .closed: return "closed by the glasses"
+            case .all(let errors): return errors.map(\.description).joined(separator: "; ")
+            }
+        }
+
+        /// Every try was turned away with "No route to host" and none timed out. With the glasses' link up, this is what
+        /// iOS answers an app that has no Local Network access.
+        public var noRouteToHost: Bool {
+            switch self {
+            case .connect(_, let e): return e == EHOSTUNREACH
+            case .all(let errors): return !errors.isEmpty && errors.allSatisfy(\.noRouteToHost)
+            default: return false
             }
         }
     }
@@ -124,17 +137,18 @@ public enum GlassesNet {
         var tries: [(String, Route?)] = routes().map { ($0.glasses, $0) }
         tries.append(("169.254.2.1", nil))
         tries.append(("169.254.1.1", nil))
-        var last: Error = NetError.closed
+        var errors = [NetError]()
         for (host, route) in tries {
             do {
                 let fd = try connect(host: host, port: port, route: route)
                 return (fd, route.map { $0.description } ?? "\(host), unbound")
             } catch {
-                last = error
+                errors.append(error as? NetError ?? .closed)
             }
         }
-        log("glasses link: port \(port) not reachable (\(last)); interfaces: \(describeInterfaces())")
-        throw last
+        let failed = NetError.all(errors)
+        log("glasses link: port \(port) not reachable (\(failed)); interfaces: \(describeInterfaces())")
+        throw failed
     }
 
     /// Writes all of [bytes]; throws when the link is gone.

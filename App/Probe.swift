@@ -28,6 +28,8 @@ struct ProbeState: Codable, Equatable {
     /// 0.2.1: no glasses link after a few tries (LinkSearch): these glasses give no head tracking on iPhone and iPad
     /// (only the XREAL One family's do), so the Space stays still. The probe keeps trying, slowly.
     var noLink = false
+    /// The glasses' link is up but iOS keeps Pocket XR off it: Local Network is off for the app, or not answered yet.
+    var localNetworkBlocked = false
 }
 
 /// 0.1.1: the glasses kept between launches. "setup.glasses" is the setup check's pick ("aura", "one", "air", ...);
@@ -181,12 +183,17 @@ final class Probe: @unchecked Sendable {
         if let h = overrideHost { AppLog.line("probe: using test host \(h) instead of the glasses") }
         var lastLogged = ""
         var search = LinkSearch()
+        // iOS's own word on Local Network access, asked once each time the glasses' link is up but out of reach.
+        var deniedByIos: Bool?
+        var askedIos = false
         while true {
             let interfaces = GlassesNet.describeInterfaces()
             let routes = GlassesNet.routes()
             let now = ProcessInfo.processInfo.systemUptime
             // 0.2.1: after a few failed tries, look only every 15 s, or at once when a glasses link comes up.
             guard overrideHost != nil || search.shouldTry(now: now, haveRoute: !routes.isEmpty) else {
+                // Unplugged: nothing is blocked any more.
+                if routes.isEmpty && snapshot.localNetworkBlocked { update { $0.localNetworkBlocked = false } }
                 Thread.sleep(forTimeInterval: 2)
                 continue
             }
@@ -204,11 +211,14 @@ final class Probe: @unchecked Sendable {
                     fd = try GlassesNet.connect(host: h, port: ImuFramer.port, route: nil, timeoutS: 2)
                     via = "\(h):\(ImuFramer.port) (test host)"
                 } else {
-                    (fd, via) = try GlassesNet.open(port: ImuFramer.port) { AppLog.line("probe: \($0)") }
+                    (fd, via) = try GlassesNet.open(port: ImuFramer.port) { _ in } // a failure is logged below, once
                 }
                 AppLog.line("probe: sensor stream open via \(via)")
                 search.connected()
-                update { $0.link = .streaming; $0.via = via; $0.lastError = ""; $0.noLink = false }
+                askedIos = false
+                deniedByIos = nil
+                lastLogged = ""
+                update { $0.link = .streaming; $0.via = via; $0.lastError = ""; $0.noLink = false; $0.localNetworkBlocked = false }
                 read(fd, control: overrideHost == nil)
                 close(fd)
                 AppLog.line("probe: sensor stream closed")
@@ -220,12 +230,26 @@ final class Probe: @unchecked Sendable {
                     lastLogged = msg
                 }
                 let wasNoLink = search.noLink
-                search.failed()
+                search.failed(haveRoute: !routes.isEmpty)
                 let noLink = search.noLink
-                if noLink && !wasNoLink {
+                if !search.linkedButUnreachable {
+                    askedIos = false
+                    deniedByIos = nil
+                } else if !askedIos, let r = routes.first {
+                    askedIos = true
+                    deniedByIos = LocalNetworkCheck.denied(host: r.glasses, interface: r.interface, port: ImuFramer.port)
+                    let said = deniedByIos.map { $0 ? "Local Network is off for Pocket XR" : "Local Network is allowed" } ?? "nothing about Local Network"
+                    AppLog.line("probe: the glasses' link is up (\(r)) but out of reach; iOS says: \(said)")
+                }
+                let blocked = search.localNetworkBlocked(deniedByIos: deniedByIos,
+                                                         noRouteToHost: (error as? GlassesNet.NetError)?.noRouteToHost ?? false)
+                if blocked != snapshot.localNetworkBlocked {
+                    AppLog.line("probe: \(blocked ? "asking the user to allow Local Network" : "no longer asking for Local Network")")
+                }
+                if noLink && !wasNoLink && routes.isEmpty {
                     AppLog.line("probe: no glasses link after \(LinkSearch.quickTries) tries; head tracking on iPhone and iPad needs XREAL One glasses. Trying every \(Int(LinkSearch.slowGapS)) s")
                 }
-                update { $0.link = .looking; $0.lastError = msg; $0.noLink = noLink }
+                update { $0.link = .looking; $0.lastError = msg; $0.noLink = noLink; $0.localNetworkBlocked = blocked }
             }
             Thread.sleep(forTimeInterval: 2)
         }

@@ -12,6 +12,8 @@ public struct LinkSearch: Sendable {
     public static let slowGapS = 15.0
 
     public private(set) var failures = 0
+    /// Failed tries in a row with the glasses' link up.
+    public private(set) var linkedFailures = 0
     private var lastTry = -Double.infinity
 
     public init() {}
@@ -26,7 +28,23 @@ public struct LinkSearch: Sendable {
     }
 
     public mutating func tried(now: Double) { lastTry = now }
-    public mutating func failed() { failures += 1 }
+    /// [haveRoute]: the glasses' link was up for this try.
+    public mutating func failed(haveRoute: Bool = false) {
+        failures += 1
+        linkedFailures = haveRoute ? linkedFailures + 1 : 0
+    }
+
+    /// The glasses' link has been up for [quickTries] tries and none got through.
+    public var linkedButUnreachable: Bool { linkedFailures >= Self.quickTries }
+
+    /// Whether to tell the user to allow Local Network (27 Dec 2026, an XREAL 1S on an iPad: both of the glasses' links
+    /// were up, every try got "No route to host", and turning Local Network on for Pocket XR started head tracking).
+    /// [deniedByIos]: what iOS itself said, nil when it said nothing; then [noRouteToHost] decides: every try was turned
+    /// away that way.
+    public func localNetworkBlocked(deniedByIos: Bool?, noRouteToHost: Bool) -> Bool {
+        linkedButUnreachable && (deniedByIos ?? noRouteToHost)
+    }
+
     /// The stream opened: back to quick tries if it is lost later.
-    public mutating func connected() { failures = 0 }
+    public mutating func connected() { failures = 0; linkedFailures = 0 }
 }

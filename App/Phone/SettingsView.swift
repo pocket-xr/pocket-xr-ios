@@ -284,6 +284,9 @@ struct SetupCheckView: View {
                           systemImage: model.probe.link == .streaming ? "checkmark.circle.fill" : "xmark.circle")
                         .listRowBackground(Theme.card)
                 }
+                if model.probe.localNetworkBlocked {
+                    Section { LocalNetworkHelp().listRowBackground(Theme.card) }
+                }
                 Section("Steps") {
                     ForEach(steps, id: \.self) { Text(L($0)).listRowBackground(Theme.card) }
                 }
