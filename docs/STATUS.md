@@ -267,7 +267,7 @@ up is not yet known.
   counts as the user's, and the pointer's clicks do. Web windows now answer allow without app links
   (WebContent.allowInWindow). Not tried on a phone: the Simulator has no such apps.
 
-## Head tracking blocked by Local Network (27 Dec 2026)
+## Head tracking blocked by Local Network (0.2.7, 27 Dec 2026)
 
 - An iPad mini (iPad19,2, iPadOS 27.2.1) with an XREAL 1S on 0.2.5: the Space opened, both of the glasses' links were up
   (en3 169.254.2.10, en4 169.254.1.10), and every try at TCP 52998 got "No route to host", in both runs sent. The tester

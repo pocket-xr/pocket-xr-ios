@@ -106,3 +106,9 @@ Web pages now stay in their window. Before, a button or link on some sites, such
 that site's own iPhone app and take you out of your Space. Thanks to the tester who reported it.
 
 The Glasses setup check has clearer steps for the VITURE Beast, with the glasses' own buttons.
+
+## What's New, 0.2.7 (draft, 28 December 2026)
+
+If iOS is keeping Pocket XR away from your glasses, the app now says so. A card tells you to turn on Local Network, with
+a button that opens Settings. Before, it said your glasses had no head tracking, even when they did. Thanks to the tester
+who worked it out.
