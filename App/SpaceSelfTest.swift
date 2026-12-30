@@ -21,6 +21,8 @@ enum SpaceSelfTest {
         var frameTicketsHidden = false
         /// Typing goes back to the page once its own field is clicked again.
         var fieldAfterFrame = ""
+        var fieldAfterPaste = ""
+        var pasteHeard = ""
         var windowsAfterLauncherClick = 0
         var lockedMoveBlocked = false
         /// After clicking into the web field, the key catcher holds the focus and no keyboard is up.
@@ -167,6 +169,13 @@ enum SpaceSelfTest {
         c.type("!")
         await wait(0.5)
         r.fieldAfterFrame = await js(web, "document.getElementById('field').value") as? String ?? ""
+
+        // Paste: the page hears it, and the text lands in the field.
+        _ = await js(web, "document.addEventListener('paste', function (e) { window.pasteHeard = e.clipboardData ? e.clipboardData.getData('text/plain') : 'no data'; }); 0")
+        c.paste("a \"pasted\" line")
+        await wait(0.5)
+        r.fieldAfterPaste = await js(web, "document.getElementById('field').value") as? String ?? ""
+        r.pasteHeard = await js(web, "window.pasteHeard || ''") as? String ?? ""
 
         // Scroll the list with two fingers' worth of movement.
         if await aimElement(c, a, web, "list", &r) { c.scroll(dx: 0, dy: 400) }
