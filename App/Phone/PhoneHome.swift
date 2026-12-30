@@ -155,6 +155,16 @@ struct PhoneHome: View {
             .accessibilityElement(children: .combine)
             .accessibilityHint(L("Glasses setup check"))
             Spacer(minLength: 4)
+            // iOS's own Paste button (a tester, 30 Dec 2026): it hands the text over without asking each time.
+            if space.keyboardOn {
+                PasteButton(payloadType: String.self) { strings in
+                    let text = strings.joined(separator: "\n")
+                    DispatchQueue.main.async { SpaceController.shared.paste(text) }
+                }
+                .labelStyle(.iconOnly)
+                .buttonBorderShape(.capsule)
+                .tint(Theme.accent)
+            }
             PillButton(symbol: "keyboard", title: L("Keyboard"), on: space.keyboardOn) { space.keyboardOn.toggle() }
         }
     }

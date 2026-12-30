@@ -294,6 +294,13 @@ up is not yet known.
   (WebContent.tickets). Typing goes to the frame clicked last. A frame that can't scroll further scrolls the page.
 - The self-test clicks a button and types in a frame of another origin. Not tried on a phone or with Google's own panel.
 
+## Paste (30 Dec 2026)
+
+- A tester asked for a way to paste into a window. With Keyboard on, iOS's own Paste button shows beside it at the top. It
+  puts the copied text into the focused window: the field clicked last on a web page, or the PC on a PC screen. Command V
+  on a hardware keyboard does the same. Text only, and one way: copying out of a window is not in it.
+- The self-test pastes into a page's field. The button itself, and a paste to a PC, are not tried on a phone.
+
 ## Only a real device can prove
 
 - That a USB-C iPhone or iPad shows Pocket XR's own picture on the glasses (rather than mirroring), at what size

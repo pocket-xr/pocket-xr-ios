@@ -407,6 +407,13 @@ final class SpaceController: ObservableObject {
         host.content.type(text)
     }
 
+    /// Text from the iPhone's clipboard into the focused window (the Paste button, or Command V on a keyboard).
+    func paste(_ text: String) {
+        guard !text.isEmpty, let id = space.focused, let host = hosts[id] else { return }
+        AppLog.line("space: pasted \(text.count) characters into the focused window")
+        host.content.paste(text)
+    }
+
     func key(_ name: String) {
         guard let id = space.focused, let host = hosts[id] else { return }
         host.content.key(name)

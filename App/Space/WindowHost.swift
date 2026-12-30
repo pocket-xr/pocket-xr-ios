@@ -12,9 +12,15 @@ protocol SpaceContent: AnyObject {
     func hover(at p: CGPoint)
     func scroll(at p: CGPoint, dx: CGFloat, dy: CGFloat)
     func type(_ text: String)
+    /// Text from the iPhone's clipboard, all at once.
+    func paste(_ text: String)
     func key(_ name: String)
     func goBack()
     func reload()
+}
+
+extension SpaceContent {
+    func paste(_ text: String) { type(text) }
 }
 
 /// One window, as on Android since 0.5.20: its content edge to edge with rounded corners and no bar, and its controls
@@ -451,6 +457,10 @@ final class WebContent: NSObject, SpaceContent, WKNavigationDelegate, WKUIDelega
         guard let data = try? JSONEncoder().encode(text), let s = String(data: data, encoding: .utf8) else { return }
         keys("type(\(s))")
     }
+    func paste(_ text: String) {
+        guard let data = try? JSONEncoder().encode(text), let s = String(data: data, encoding: .utf8) else { return }
+        keys("paste(\(s))")
+    }
     func key(_ name: String) { keys("key('\(name)')") }
     func goBack() { if web.canGoBack { web.goBack() } }
     func reload() {
@@ -581,6 +591,16 @@ final class WebContent: NSObject, SpaceContent, WKNavigationDelegate, WKUIDelega
           for (var i = 0; i < text.length; i++) t.dispatchEvent(new KeyboardEvent('keydown', { key: text[i], bubbles: true }));
           if (f) insert(f, text);
           for (var j = 0; j < text.length; j++) t.dispatchEvent(new KeyboardEvent('keyup', { key: text[j], bubbles: true }));
+        },
+        // As a browser pastes: the page hears of it first and may take the text itself, else it goes into the field.
+        paste: function (text) {
+          var f = field(), t = f || document.activeElement || document.body, go = true;
+          try {
+            var d = new DataTransfer();
+            d.setData('text/plain', text);
+            go = t.dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, bubbles: true, cancelable: true, composed: true }));
+          } catch (e) {}
+          if (go && f) insert(f, text);
         },
         key: function (name) {
           var a = field() || document.activeElement || document.body;

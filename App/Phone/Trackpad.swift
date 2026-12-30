@@ -318,6 +318,15 @@ final class KeyCatcher: UIView, UIKeyInput {
         }
     }
 
+    /// Command V on a hardware keyboard.
+    override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
+        action == #selector(paste(_:)) ? UIPasteboard.general.hasStrings : super.canPerformAction(action, withSender: sender)
+    }
+
+    override func paste(_ sender: Any?) {
+        if let text = UIPasteboard.general.string { SpaceController.shared.paste(text) }
+    }
+
     func deleteBackward() { SpaceController.shared.key("Backspace") }
 
     /// The keyboard's shortcut row: Esc, Tab and the arrows, and Done.
