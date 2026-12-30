@@ -117,3 +117,8 @@ who worked it out.
 
 Panels inside web pages now take clicks, scrolling and typing. Before, nothing happened when you pressed a button in some
 of them, such as the box behind your profile picture on Google. Thanks to the tester who reported it.
+
+## What's New, 0.2.9 (draft, 30 December 2026)
+
+You can now paste into a window. Copy some text on your iPhone, press Keyboard, then press the Paste button beside it. The
+text goes into the window you're using. Thanks to the tester who asked for it.
